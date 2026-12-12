@@ -1,0 +1,18 @@
+# Herdr writes this file into a mod folder
+gpui-kit.d.ts
+*.error
+
+node_modules/
+coverage/
+*.log
+.scratch/
+
+.env
+.env.*
+
+.DS_Store
+.idea/
+.vscode/
+.claude/
+.serena/
+.superpowers/

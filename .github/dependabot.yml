@@ -1,0 +1,16 @@
+# Weekly updates for the actions CI pins to commits and for the dev dependencies. The cooldown matches pnpm's
+# minimumReleaseAge (pnpm-workspace.yaml): Dependabot proposes no release younger than ten days
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 10
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 10

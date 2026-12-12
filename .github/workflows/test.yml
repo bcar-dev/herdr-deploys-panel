@@ -1,0 +1,32 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # Actions are pinned to commits, not tags: a moved tag cannot change what runs
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Herdr's window needs X11's keyboard library and a Vulkan driver, here Mesa's software one
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers
+      # Herdr's install script takes its latest release, so the checks below follow Herdr's releases
+      - run: curl -fsSL https://releases.herdr.dev/app/install.sh | sh
+      # Herdr's own check of the mod. It also writes gpui-kit.d.ts into the mod's folder, for the type check
+      - run: xvfb-run -a "$HOME/.local/bin/herdr-app" check mods/deploys
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+      - run: pnpm audit --audit-level high
+      # The tests, failing when the mod's coverage drops under 98 % of its lines, branches or functions
+      - run: pnpm coverage

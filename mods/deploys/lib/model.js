@@ -1,0 +1,46 @@
+/** A post-merge pipeline's state, and a check's */
+export const Run = Object.freeze({
+  RUNNING: "running", FAILED: "failed", PASSED: "passed", PENDING: "pending", NONE: "none",
+});
+
+/** The runs that are still under way, so the top-bar flame pulses and the list reads again sooner */
+export const UNDER_WAY = /** @type {readonly string[]} */ (Object.freeze([Run.RUNNING, Run.PENDING]));
+
+export const Site = Object.freeze({ GITHUB: "github", GITLAB: "gitlab" });
+
+/** What the mod is doing for a merge, shown on its row in place of the pipeline */
+export const Work = Object.freeze({ STARTING: "starting" });
+
+/** The environments by default. Each is a branch, the name its Datadog `env` tag carries, and the only head it takes */
+export const DEFAULT_ENVIRONMENTS = Object.freeze([
+  Object.freeze({ branch: "dev", name: "staging" }),
+  Object.freeze({ branch: "main", name: "production", from: "dev" }),
+]);
+
+/**
+ * Whether a merge into an environment is one of its releases: it came from the branch the environment takes releases
+ * from. A merge from another branch, such as a hotfix or a repository with no dev branch, is a plain merge
+ * @param {{ from?: string }} environment
+ * @param {string} head the branch the merge came from
+ */
+export function isRelease(environment, head) {
+  return Boolean(environment.from) && head === environment.from;
+}
+
+/**
+ * The site a deploy came from. A deploy read before GitLab was supported has no site, and is GitHub's
+ * @param {Deploy} deploy
+ */
+export function siteOf(deploy) {
+  return deploy.site ?? Site.GITHUB;
+}
+
+/**
+ * Whether an environment is the end of the line, which is production by default. It takes merges from another
+ * deployed branch
+ * @param {DeploySettings} settings
+ * @param {string} name
+ */
+export function isFinal(settings, name) {
+  return Boolean(settings.environments.find((environment) => environment.name === name)?.from);
+}

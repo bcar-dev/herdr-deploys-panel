@@ -1,0 +1,9 @@
+{
+  "place": "none",
+  "title": "Deploys",
+  "overlay": { "width": 440, "height": 300 },
+  "palette": [
+    { "title": "Deploys in the last hour", "command": "mod.open", "args": { "name": "deploys" },
+      "words": "deploy release staging production datadog logs" }
+  ]
+}
