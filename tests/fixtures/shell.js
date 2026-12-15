@@ -53,6 +53,7 @@ export const Question = Object.freeze({
   GITLAB_MERGES: "glab api graphql -f query={ currentUser { username",
   PIPELINES: "glab api graphql -f query={ d0",
   JOBS: "glab api graphql -f query={ project(",
+  PLAY: "glab api graphql -f query=mutation { jobPlay",
 });
 
 /**

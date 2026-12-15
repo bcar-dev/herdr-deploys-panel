@@ -31,7 +31,8 @@ function timeLeft(running, durations, now) {
 
 /**
  * The post-merge pipeline in one state. Running has the time left when it is known, and failed has the run that broke.
- * Passed, pending and none are the others. Pending is a merge of a moment ago with no run yet
+ * Passed, merged, pending and none are the others. Merged is a pipeline that ended well while its deploy job has not
+ * run, and pending a merge of a moment ago with no run yet
  * @param {Deploy} deploy
  * @param {Record<string, number>} durations workflow id to the median length of its passed runs on this branch, in ms
  * @param {number} now
@@ -53,7 +54,9 @@ export function pipeline(deploy, durations, now) {
     return { run: Run.RUNNING, url: running[0].url, left: timeLeft(running, durations, now),
       names: running.map((check) => check.name) };
   }
-  return { run: Run.PASSED, url: checks[0].url, left: null, names: checks.map((check) => check.name) };
+  // A GitLab merge is deployed once its deploy job is: until then it is merged, or deploying while the job runs
+  const run = deploy.job && deploy.job.run !== Run.PASSED ? deploy.job.run : Run.PASSED;
+  return { run, url: checks[0].url, left: null, names: checks.map((check) => check.name) };
 }
 
 /**

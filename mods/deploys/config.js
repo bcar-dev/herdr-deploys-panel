@@ -10,8 +10,10 @@ export const NAME = "Deploys";
 export const Icon = Object.freeze({
   BOT: "bot",
   CHECK: "check",
+  CIRCLE: "circle",
   CIRCLE_DASHED: "circle-dashed",
   CIRCLE_X: "circle-x",
+  GIT_MERGE: "git-merge",
   GIT_PULL_REQUEST: "git-pull-request",
   LINK: "link",
   PASSED: "passed",
@@ -56,6 +58,8 @@ export const Size = Object.freeze({
 export const Palette = Object.freeze({
   FAILED: Object.freeze({ dark: "#ef5350", light: "#c62828" }),
   PASSED: Object.freeze({ dark: "#30d158", light: "#1f8f43" }),
+  /** A merge whose deploy job has not run, in GitLab's blue for a merged merge request */
+  MERGED: Object.freeze({ dark: "#428fdc", light: "#1f75cb" }),
   WARNING: Object.freeze({ dark: "#ffd60a", light: "#9a7600" }),
   /** The top-bar count, Night Owl's lime */
   COUNT: Object.freeze({ dark: "#addb67", light: "#5f8c00" }),

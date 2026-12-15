@@ -32,6 +32,18 @@ test("a pipeline whose checks all ended well passed", () => {
   assert.deepEqual(pipeline(githubDeploy(), {}, NOW), { run: Run.PASSED, url: RUN_URL, left: null, names: ["deploy"] });
 });
 
+test("a pipeline that ended well is merged until its deploy job ran, and deploying while the job runs", () => {
+  /** @param {string} run */
+  const withJob = (run) => pipeline(githubDeploy({ job: { id: "gid://gitlab/Ci::Build/1", run, playable: false } }),
+    {}, NOW);
+  assert.deepEqual(withJob(Run.MERGED), { run: Run.MERGED, url: RUN_URL, left: null, names: ["deploy"] });
+  assert.equal(withJob(Run.RUNNING).run, Run.RUNNING);
+  assert.equal(withJob(Run.PASSED).run, Run.PASSED);
+  const failed = githubDeploy({ checks: [check({ run: Run.FAILED })],
+    job: { id: "gid://gitlab/Ci::Build/1", run: Run.MERGED, playable: true } });
+  assert.equal(pipeline(failed, {}, NOW).run, Run.FAILED, "a failed pipeline still shows failed");
+});
+
 test("a merge with no checks is pending for five minutes, then has none", () => {
   assert.equal(pipeline(githubDeploy({ checks: [], mergedAt: ago(2) }), {}, NOW).run, Run.PENDING);
   assert.deepEqual(pipeline(githubDeploy({ checks: [], mergedAt: ago(12) }), {}, NOW),

@@ -15,8 +15,8 @@ import { MENU_PART } from "./menu.js";
 const LEFT = "left";
 const RIGHT = "right";
 const POPUP = "popup";
-/** The menu's rows: its live logs, its pull request, its pipeline run and the link to copy, then the agent */
-const MENU_ROWS = Object.freeze({ BASE: 4, WITH_FIX: 5 });
+/** The menu's rows: its live logs, its pull request, its pipeline run and the link to copy */
+const MENU_ROWS = 4;
 /** The menu's top and bottom border, in pixels */
 const MENU_BORDERS = 2;
 /** A row's tooltip, which names the live logs' filter, and how to fix a failed pipeline */
@@ -184,18 +184,19 @@ export class DeployRows {
   }
 
   /**
-   * Opens a deploy's menu as a popup
+   * Opens a deploy's menu as a popup. It has a row more to start an agent on a failed pipeline, and one more for a
+   * deploy job
    * @param {Deploy} deploy
    * @param {PipelineState} state
    * @param {boolean} fixable
    * @private
    */
   openMenu(deploy, state, fixable) {
-    const rows = fixable ? MENU_ROWS.WITH_FIX : MENU_ROWS.BASE;
+    const rows = MENU_ROWS + Number(fixable) + Number(Boolean(deploy.job));
     openOverlay({ mod: MOD, kind: POPUP, width: Size.MENU_WIDTH,
       height: rows * Size.MENU_ROW + 2 * Space.XS + MENU_BORDERS,
       props: { part: MENU_PART, list: this.overlay, logs: this.logsUrl(deploy), pull: deploy.url, run: state.url,
-        fix: fixable ? deploy : null, site: siteOf(deploy) } });
+        fix: fixable ? deploy : null, deploy: deploy.job ? deploy : null, site: siteOf(deploy) } });
   }
 
   /**

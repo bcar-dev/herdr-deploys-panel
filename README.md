@@ -19,16 +19,20 @@ panel of the stack closes it.
 
 Each row shows the service in its own color, with a filled dot for production and a ring for staging. Then come the
 environment, the pipeline and when the merge happened. The pipeline is deploying, with the time left once its usual
-length is known, deployed or failed. A merge of the last 5 minutes with no pipeline yet is starting, and an older one
-has no pipeline. A GitLab pipeline that waits on a manual job counts as deployed. The second line is the pull request,
-such as `#12`, or the merge request, such as `!491`.
+length is known, merged, deployed or failed. A merge of the last 5 minutes with no pipeline yet is starting, and an
+older one has no pipeline. On GitLab, a merge whose pipeline ended well reads **Merged**, in blue, until its deploy
+job ran, then **Deployed**, in green. The deploy job is the job of one of the commit's pipelines whose GitLab
+environment has the environment's name, such as `deploy-staging` with `environment: staging`. A repository with no such
+job counts as deployed once its pipeline ends well, even one that waits on a manual job. The second line is the pull
+request, such as `#12`, or the merge request, such as `!491`.
 
 - **Click a row** to open Datadog's live tail, `env:<environment> service:<repository>-*`, which streams
   (`live=true`). `datadog.services` names another service pattern.
 - **Click Failed**, or **Fix with an agent** in the row's right-click menu, to start an agent that fixes the pipeline.
   See below.
 - **Right-click a row** to open the live logs, the pull or merge request, or the pipeline run, or to copy the live logs'
-  link.
+  link. On a GitLab merge with a deploy job, **Run deploy job** plays the job while it waits to be played, shown by a
+  grey circle, and shows a green check once the job ran.
 - **R**, while the panel has the keyboard, or the round button reads again now. The button turns accent blue with a
   breathing halo while it reads. Its arrows never turn. It then shows a check, or a warning if the read failed.
 - **The palette** command "Deploys in the last hour" opens the list as a popup.

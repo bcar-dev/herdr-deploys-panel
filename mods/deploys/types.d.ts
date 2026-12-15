@@ -28,13 +28,19 @@ type DeploySettings = { windowMinutes: number; environments: DeployEnvironment[]
   pipelinePrompt: string };
 /** A failed pipeline's jobs and the pipelines they ran in, each by its page */
 type FailedJobs = { jobs: string[]; pipelines: string[] };
-/** A failed pipeline handed to the button, which starts its agent. A popup's tasks end as it closes */
-type FixRequest = { at: number; deploy: Deploy };
+/**
+ * A merge handed to the button, which starts its agent, or plays its deploy job when `action` is Ask.DEPLOY. A popup's
+ * tasks end as it closes
+ */
+type FixRequest = { at: number; deploy: Deploy; action?: string };
 type DeployCheck = { name: string; run: string; url: string | null; detailsUrl: string | null; startedAt: string | null;
   workflow: number | string | null; runId: number | string | null };
+/** The GitLab job that deploys a merge to its environment: its global id, its run, and whether it waits to be played */
+type DeployJob = { id: string; run: string; playable: boolean };
 type Deploy = { url: string; number: number; title: string; repo: string; owner: string; nameWithOwner: string;
   base: string; head: string; mergedAt: string; author: string | null; assignees: string[]; environment: string;
-  release: boolean; checks: DeployCheck[]; site?: string; sha?: string | null; mine?: boolean };
+  release: boolean; checks: DeployCheck[]; site?: string; sha?: string | null; mine?: boolean;
+  job?: DeployJob | null };
 type DeployData = { fetchedAt: number; login: string | null; deploys: Deploy[]; error: string | null };
 /** What one site answered: its merges, your login on it, and its error when the read failed */
 type SiteRead = { deploys: Deploy[]; login: string | null; error: string | null; missing: boolean };

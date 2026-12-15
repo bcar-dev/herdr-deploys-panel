@@ -1,12 +1,12 @@
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { recorded, reset, stub } from "herdr";
-import { fixPipeline, openPage } from "../mods/deploys/actions.js";
+import { fixPipeline, openPage, runDeployJob } from "../mods/deploys/actions.js";
 import { Run, Work } from "../mods/deploys/lib/model.js";
 import { readSettings } from "../mods/deploys/lib/settings.js";
 import { work } from "../mods/deploys/store.js";
 import { MERGE_URL, PIPELINE_URL, PULL_URL, RUN_URL, check, githubDeploy, gitlabDeploy } from "./fixtures/merges.js";
-import { Question, failed, json, ok, shell } from "./fixtures/shell.js";
+import { Question, asked, failed, json, ok, shell } from "./fixtures/shell.js";
 
 const WORKTREES = "/home/ana/.herdr/worktrees";
 /** The agents Herdr knows, the first not installed */
@@ -102,6 +102,20 @@ test("with no agent installed, or none Herdr can list, the merge says so and its
     body: "No agent installed: name one in the deploys button's settings (agent)", level: "error" };
   assert.deepEqual(recorded.notified, [notice, notice]);
   assert.deepEqual([spaces(), work()], [[], {}]);
+});
+
+test("a deploy job plays, then the merges are read again; a job that does not play says why", async () => {
+  const deploy = gitlabDeploy({ job: { id: "gid://gitlab/Ci::Build/5", run: Run.MERGED, playable: true } });
+  stub.exec = shell({ [Question.PLAY]: json({ data: { jobPlay: { errors: [] } } }) });
+  await runDeployJob(deploy, readSettings({ owners: ["example"], gitlab: false }));
+  assert.equal(asked(recorded, Question.PLAY), 1);
+  assert.match(recorded.executed[0][1][3], /^query=mutation \{ jobPlay/, "the play comes first");
+  assert.equal(asked(recorded, Question.MERGES), 1, "then the merges are read");
+  assert.deepEqual(recorded.notified, []);
+  stub.exec = shell({ [Question.PLAY]: json({ data: { jobPlay: { errors: ["Unplayable job"] } } }) });
+  await runDeployJob(deploy, readSettings({}));
+  assert.deepEqual(recorded.notified, [{ title: "Could not run the deploy job of rewards!540", body: "Unplayable job",
+    level: "error" }]);
 });
 
 test("a checkout that fails names its error, and one that throws anything else names it too", async () => {

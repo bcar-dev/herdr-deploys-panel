@@ -6,7 +6,7 @@ import { MissingTool } from "../mods/deploys/cli.js";
 import { Run, Site } from "../mods/deploys/lib/model.js";
 import { readSettings } from "../mods/deploys/lib/settings.js";
 import {
-  failedGitlabJobs, learnedLengths, readGithub, readGitlab, settle,
+  failedGitlabJobs, learnedLengths, playDeployJob, readGithub, readGitlab, settle,
 } from "../mods/deploys/sources.js";
 import { clock } from "./fixtures/context.js";
 import {
@@ -153,7 +153,7 @@ test("GitLab's merges come with the pipeline each started and how long their bra
   const gitlab = { host: "", groups: [] };
   const { deploys, login } = await readGitlab(settingsWith(), gitlab, SINCE);
   assert.equal(login, null);
-  assert.deepEqual(deploys, [gitlabDeploy({ mergedAt: deploys[0].mergedAt })]);
+  assert.deepEqual(deploys, [gitlabDeploy({ mergedAt: deploys[0].mergedAt, job: null })]);
   assert.deepEqual(learnedLengths(), { "gitlab:example/rewards@dev": 7 * MINUTE });
   assert.match(recorded.executed[1][1][3], /g1_0: group\(fullPath: "example"\)/);
   await readGitlab(settingsWith(), gitlab, SINCE);
@@ -179,6 +179,32 @@ test("a GitLab pipeline whose branch has no passed one learns no length", async 
   const { deploys } = await readGitlab(settingsWith({ environments: [STAGING] }), { host: "", groups: [] }, SINCE);
   assert.deepEqual(deploys[0].checks, []);
   assert.deepEqual(learnedLengths(), {});
+});
+
+test("GitLab's pipelines are asked for ten merges at a time, and each merge gets its deploy job", async () => {
+  const nodes = Array.from({ length: 11 }, (_, nth) => mergeRequestNode({ iid: String(nth),
+    webUrl: `${MERGE_URL}${nth}` }));
+  const job = { id: "gid://gitlab/Ci::Build/5", status: "MANUAL", expandedEnvironmentName: "staging" };
+  const project = { pipeline: null, all: { nodes: [{ jobs: { nodes: [job] } }] }, recent: { nodes: [] } };
+  const answer = { data: Object.fromEntries(Array.from({ length: 10 }, (_, nth) => [`d${nth}`, project])) };
+  stub.exec = shell({ [Question.GITLAB_MERGES]: json(gitlabMergesAnswer([nodes])),
+    [Question.PIPELINES]: json(answer) });
+  const { deploys } = await readGitlab(settingsWith({ environments: [STAGING] }), { host: "", groups: [] }, SINCE);
+  assert.equal(asked(recorded, Question.PIPELINES), 2);
+  assert.match(recorded.executed[1][1][3], /d9: project/);
+  assert.doesNotMatch(recorded.executed[2][1][3], /d1: project/);
+  assert.deepEqual(deploys.map((deploy) => deploy.job?.run), Array(11).fill(Run.MERGED));
+});
+
+test("a deploy job is played on the settings' GitLab, and GitLab's refusal is an error", async () => {
+  const job = { id: "gid://gitlab/Ci::Build/5", run: Run.MERGED, playable: true };
+  stub.exec = shell({ [Question.PLAY]: json({ data: { jobPlay: { errors: [] } } }) });
+  await playDeployJob(job, settingsWith({ gitlab: false }));
+  assert.match(recorded.executed[0][1][3], /jobPlay\(input: \{ id: "gid:\/\/gitlab\/Ci::Build\/5" \}\)/);
+  stub.exec = shell({ "glab api graphql --hostname gitlab.example.com -f query=mutation":
+    json({ data: { jobPlay: { errors: ["Unplayable job"] } } }) });
+  await assert.rejects(playDeployJob(job, settingsWith({ gitlab: { host: "gitlab.example.com" } })),
+    /^Error: Unplayable job$/);
 });
 
 test("a site that reads well gives its merges and no error", async () => {

@@ -2,10 +2,10 @@ import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { recorded, reset, setShared, shared, stub } from "herdr";
 import { FAST_REFRESH_MS, GH_TIMEOUT_MS, REFRESH_MS } from "../mods/deploys/config.js";
-import { Run, Work } from "../mods/deploys/lib/model.js";
+import { Ask, Run, Work } from "../mods/deploys/lib/model.js";
 import { readSettings } from "../mods/deploys/lib/settings.js";
 import {
-  askFix, claimFix, data, durationsFor, fixesAfter, isFetching, lastFixAt, refresh, setWork, work,
+  askDeploy, askFix, claimFix, data, durationsFor, fixesAfter, isFetching, lastFixAt, refresh, setWork, work,
 } from "../mods/deploys/store.js";
 import { clock } from "./fixtures/context.js";
 import {
@@ -65,24 +65,27 @@ test("a refresh waits while another copy of the mod reads, until that read has s
   assert.equal(reads(), 1);
 });
 
-test("merges are read again after a minute, or after 15 s while a pipeline runs or a merge has none yet", async () => {
-  sites();
-  storeRead([githubDeploy()]);
-  clock.advance(REFRESH_MS - 1);
-  await refresh(SETTINGS);
-  assert.equal(reads(), 0);
-  clock.advance(1);
-  await refresh(SETTINGS);
-  assert.equal(reads(), 1);
-  for (const deploy of [githubDeploy({ checks: [check({ run: Run.RUNNING })] }), githubDeploy({ checks: [] })]) {
-    storeRead([deploy], { fetchedAt: Date.now() });
-    clock.advance(FAST_REFRESH_MS - 1);
+test("merges are read again after a minute, or after 15 s while a pipeline or deploy job runs or a merge has none yet",
+  async () => {
+    sites();
+    storeRead([githubDeploy()]);
+    clock.advance(REFRESH_MS - 1);
     await refresh(SETTINGS);
+    assert.equal(reads(), 0);
     clock.advance(1);
     await refresh(SETTINGS);
-  }
-  assert.equal(reads(), 3);
-});
+    assert.equal(reads(), 1);
+    const deploying = githubDeploy({ job: { id: "gid://gitlab/Ci::Build/5", run: Run.RUNNING, playable: false } });
+    for (const deploy of [githubDeploy({ checks: [check({ run: Run.RUNNING })] }), githubDeploy({ checks: [] }),
+      deploying]) {
+      storeRead([deploy], { fetchedAt: Date.now() });
+      clock.advance(FAST_REFRESH_MS - 1);
+      await refresh(SETTINGS);
+      clock.advance(1);
+      await refresh(SETTINGS);
+    }
+    assert.equal(reads(), 4);
+  });
 
 test("a reload asked for reads at once, and a hidden window reads nothing until then", async () => {
   sites();
@@ -146,6 +149,8 @@ test("each agent request is taken once, and a button that starts takes none of t
   assert.equal(claimFix(first.at), true);
   assert.equal(claimFix(first.at), false, "a second button finds it taken");
   assert.equal(shared(StoreKey.FIX_SERVED), first.at);
+  askDeploy(gitlabDeploy());
+  assert.deepEqual(fixesAfter(0).map((request) => request.action), [Ask.FIX, Ask.FIX, Ask.DEPLOY]);
 });
 
 test("the queue keeps the last ten requests", () => {

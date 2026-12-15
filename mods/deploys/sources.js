@@ -7,8 +7,8 @@ import {
   searchNodes, searchesFor,
 } from "./lib/github.js";
 import {
-  GROUPS_QUERY, failedJobsQuery, gitlabMergesQuery, gitlabPipelinesQuery, gitlabWorkflow, readFailedJobs,
-  readGitlabMerges, readGitlabPipeline, readGroups,
+  GROUPS_QUERY, PIPELINES_PER_QUERY, failedJobsQuery, gitlabMergesQuery, gitlabPipelinesQuery, gitlabWorkflow,
+  playError, playJobMutation, readFailedJobs, readGitlabMerges, readGitlabPipeline, readGroups,
 } from "./lib/gitlab.js";
 import { gitlabOrigin } from "./lib/links.js";
 import { Run, siteOf } from "./lib/model.js";
@@ -155,18 +155,24 @@ async function gitlabGroups(gitlab) {
 }
 
 /**
- * Sets each merge's pipeline from GitLab's answer, and learns how long its branch's pipelines take
+ * Sets each merge's pipeline and deploy job from GitLab's answers, and learns how long its branch's pipelines take. The
+ * merges are asked about a few at a time, so no question passes GitLab's complexity limit
  * @param {Deploy[]} deploys
  * @param {GitlabSettings} gitlab
  */
 async function readGitlabPipelines(deploys, gitlab) {
-  const pipelines = await gitlabGraphql(gitlabPipelinesQuery(deploys), gitlab);
+  const batches = [];
+  for (let at = 0; at < deploys.length; at += PIPELINES_PER_QUERY) {
+    batches.push(deploys.slice(at, at + PIPELINES_PER_QUERY));
+  }
+  const answers = await Promise.all(batches.map((batch) => gitlabGraphql(gitlabPipelinesQuery(batch), gitlab)));
   const cached = lengthCache();
-  deploys.forEach((deploy, nth) => {
-    const { checks, durationMs } = readGitlabPipeline(pipelines, nth, deploy);
+  batches.forEach((batch, at) => batch.forEach((deploy, nth) => {
+    const { checks, job, durationMs } = readGitlabPipeline(answers[at], nth, deploy);
     deploy.checks = checks;
+    deploy.job = job;
     if (durationMs) cached[lengthKey(gitlabWorkflow(deploy), deploy.base)] = { ms: durationMs, at: Date.now() };
-  });
+  }));
   setShared(Key.DURATIONS, cached);
 }
 
@@ -217,4 +223,14 @@ export async function failedGitlabJobs(deploy, settings) {
       .then((answer) => readFailedJobs(answer, gitlabOrigin(deploy.url)), () => /** @type {string[]} */ ([]))
     : [];
   return { jobs: jobs.length ? jobs : [pipeline], pipelines: [pipeline] };
+}
+
+/**
+ * Plays a merge request's deploy job. It rejects with GitLab's error when the job does not play
+ * @param {DeployJob} job
+ * @param {DeploySettings} settings
+ */
+export async function playDeployJob(job, settings) {
+  const error = playError(await gitlabGraphql(playJobMutation(job.id), settings.gitlab ?? NO_GITLAB));
+  if (error) throw new Error(error);
 }

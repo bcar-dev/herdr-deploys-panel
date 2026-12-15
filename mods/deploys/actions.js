@@ -5,8 +5,8 @@ import { fixBase, fixBranch, pipelinePrompt } from "./lib/fix.js";
 import { fill } from "./lib/format.js";
 import { reference } from "./lib/links.js";
 import { Site, Work, siteOf } from "./lib/model.js";
-import { failedGitlabJobs } from "./sources.js";
-import { setWork } from "./store.js";
+import { failedGitlabJobs, playDeployJob } from "./sources.js";
+import { refresh, setWork } from "./store.js";
 
 const WEB_ADDRESS = /^https:\/\//i;
 /** The command that opens a page in the browser, by platform. Any other platform uses OTHER */
@@ -21,6 +21,7 @@ const Notice = Object.freeze({
   OPEN_FAILED: "Could not open {url}",
   NO_AGENT: "No agent installed: name one in the deploys button's settings (agent)",
   AGENT_FAILED: "Could not start an agent on {name}",
+  DEPLOY_FAILED: "Could not run the deploy job of {name}",
 });
 
 /**
@@ -85,5 +86,20 @@ export async function fixPipeline(deploy, settings) {
     notify({ title: fill(Notice.AGENT_FAILED, { name }), body: messageOf(error), level: Level.ERROR });
   } finally {
     setWork(deploy.url, null);
+  }
+}
+
+/**
+ * Plays a merge's deploy job on GitLab, then reads the merges again, so its row shows the deploy under way
+ * @param {Deploy} deploy one with a deploy job
+ * @param {DeploySettings} settings the button's
+ */
+export async function runDeployJob(deploy, settings) {
+  try {
+    await playDeployJob(/** @type {DeployJob} */ (deploy.job), settings);
+    await refresh(settings, true);
+  } catch (error) {
+    notify({ title: fill(Notice.DEPLOY_FAILED, { name: `${deploy.repo}${reference(deploy)}` }), body: messageOf(error),
+      level: Level.ERROR });
   }
 }

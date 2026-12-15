@@ -8,11 +8,14 @@ import { Run, UNDER_WAY } from "../lib/model.js";
  * The fixed color of each finished run. A run under way takes the theme's accent, and any other the muted color
  * @type {Lookup<ThemedColor>}
  */
-const RUN_COLORS = Object.freeze({ [Run.FAILED]: Palette.FAILED, [Run.PASSED]: Palette.PASSED });
+const RUN_COLORS = Object.freeze({
+  [Run.FAILED]: Palette.FAILED, [Run.PASSED]: Palette.PASSED, [Run.MERGED]: Palette.MERGED,
+});
 /** What a row says of its pipeline. `{left}` is filled in with `fill` */
 const Words = Object.freeze({
   FAILED: "Failed",
   DEPLOYED: "Deployed",
+  MERGED: "Merged",
   NO_PIPELINE: "No pipeline",
   STARTING: "Starting",
   DEPLOYING: "Deploying",
@@ -26,6 +29,7 @@ const Words = Object.freeze({
 const FINISHED = Object.freeze({
   [Run.FAILED]: Object.freeze({ icon: Icon.CIRCLE_X, words: Words.FAILED }),
   [Run.PASSED]: Object.freeze({ icon: Icon.PASSED, words: Words.DEPLOYED }),
+  [Run.MERGED]: Object.freeze({ icon: Icon.GIT_MERGE, words: Words.MERGED }),
   [Run.NONE]: Object.freeze({ icon: Icon.CIRCLE_DASHED, words: Words.NO_PIPELINE }),
 });
 

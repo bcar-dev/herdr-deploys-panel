@@ -6,6 +6,13 @@ import { Run, Site, isRelease } from "./model.js";
 const QUERY_FIRST = 30;
 /** How many of a branch's last passed pipelines give its pipelines' length */
 const LEARNED_PIPELINES = 5;
+/** How many pipelines of a merge's commit are searched for its deploy job: its merge request's, its branch's, others */
+const COMMIT_PIPELINES = 5;
+/**
+ * The merges one pipelines question asks about. Each costs GitLab about 22 of the 250 complexity a question may have,
+ * most of it the jobs of its commit's pipelines
+ */
+export const PIPELINES_PER_QUERY = 10;
 const ALIAS = Object.freeze({ ASSIGNED: "a", GROUP: "g", DEPLOY: "d" });
 /** A GitLab pipeline stands for every job of a merge, under this name */
 const PIPELINE = "pipeline";
@@ -24,6 +31,17 @@ const PIPELINE_RUNS = Object.freeze({
   SUCCESS: Run.PASSED, SKIPPED: Run.PASSED, CANCELED: Run.PASSED, CANCELING: Run.PASSED, MANUAL: Run.PASSED,
   FAILED: Run.FAILED,
 });
+/**
+ * GitLab's job states as a deploy job's run. Any other state, such as manual, created, skipped, cancelled or failed,
+ * leaves the merge not deployed
+ * @type {Lookup<string>}
+ */
+const JOB_RUNS = Object.freeze({
+  SUCCESS: Run.PASSED, PENDING: Run.RUNNING, PREPARING: Run.RUNNING, RUNNING: Run.RUNNING,
+  WAITING_FOR_RESOURCE: Run.RUNNING, WAITING_FOR_CALLBACK: Run.RUNNING,
+});
+/** The state of a job that waits for someone to play it */
+const MANUAL = "MANUAL";
 
 /**
  * The merged-into filter of one environment's merge requests since a date, from one source branch when it names one
@@ -167,13 +185,16 @@ export function readGroups(answer) {
 }
 
 /**
- * GitLab's query for the pipeline each merge started on its branch, and the length of the branch's last passed ones
+ * GitLab's query for the pipeline each merge started on its branch, the jobs of every pipeline of its commit, and the
+ * length of the branch's last passed pipelines
  * @param {Deploy[]} deploys
  */
 export function gitlabPipelinesQuery(deploys) {
   const parts = deploys.map((deploy, nth) => `${ALIAS.DEPLOY}${nth}:`
     + ` project(fullPath: ${JSON.stringify(deploy.nameWithOwner)}) {`
-    + (deploy.sha ? ` pipeline(sha: ${JSON.stringify(deploy.sha)}) { id status path startedAt createdAt }` : "")
+    + (deploy.sha ? ` pipeline(sha: ${JSON.stringify(deploy.sha)}) { id status path startedAt createdAt }`
+      + ` all: pipelines(sha: ${JSON.stringify(deploy.sha)}, first: ${COMMIT_PIPELINES})`
+      + " { nodes { jobs { nodes { id status expandedEnvironmentName } } } }" : "")
     + ` recent: pipelines(ref: ${JSON.stringify(deploy.base)}, status: SUCCESS, first: ${LEARNED_PIPELINES})`
     + " { nodes { duration } } }");
   return `{ ${parts.join("\n")} }`;
@@ -188,12 +209,30 @@ export function gitlabWorkflow(deploy) {
 }
 
 /**
- * A merge's post-merge pipeline as checks, and how long its branch's passed pipelines take, in ms. The length is null
- * when it is not known
+ * The job that deploys a merge to its environment, among the jobs of its commit's pipelines: the job whose GitLab
+ * environment has the environment's name. It is the one that deployed, else one deploying, else one waiting to be
+ * played. Null when no job deploys to the environment
+ * @param {any} project
+ * @param {Deploy} deploy
+ * @return {DeployJob | null}
+ */
+function deployJob(project, deploy) {
+  /** @type {DeployJob[]} */
+  const jobs = (project?.all?.nodes ?? []).flatMap((/** @type {any} */ run) => run?.jobs?.nodes ?? [])
+    .filter((/** @type {any} */ job) => job?.expandedEnvironmentName === deploy.environment)
+    .map((/** @type {any} */ job) => ({ id: String(job.id), run: JOB_RUNS[job.status] ?? Run.MERGED,
+      playable: job.status === MANUAL }));
+  return jobs.find((job) => job.run === Run.PASSED) ?? jobs.find((job) => job.run === Run.RUNNING)
+    ?? jobs.find((job) => job.playable) ?? jobs[0] ?? null;
+}
+
+/**
+ * A merge's post-merge pipeline as checks, its deploy job, and how long its branch's passed pipelines take, in ms. The
+ * length is null when it is not known
  * @param {any} answer
  * @param {number} nth
  * @param {Deploy} deploy
- * @return {{ checks: DeployCheck[], durationMs: number | null }}
+ * @return {{ checks: DeployCheck[], job: DeployJob | null, durationMs: number | null }}
  */
 export function readGitlabPipeline(answer, nth, deploy) {
   const project = answer?.data?.[`${ALIAS.DEPLOY}${nth}`];
@@ -202,7 +241,24 @@ export function readGitlabPipeline(answer, nth, deploy) {
   const checks = run ? [{ name: PIPELINE, run: PIPELINE_RUNS[run.status] ?? Run.RUNNING, url, detailsUrl: url,
     startedAt: run.startedAt ?? run.createdAt ?? null, workflow: gitlabWorkflow(deploy), runId: run.id ?? null }] : [];
   const seconds = median((project?.recent?.nodes ?? []).map((/** @type {any} */ passed) => passed.duration));
-  return { checks, durationMs: seconds ? seconds * 1000 : null };
+  return { checks, job: deployJob(project, deploy), durationMs: seconds ? seconds * 1000 : null };
+}
+
+/**
+ * Asks GitLab to play a manual job
+ * @param {string} id the job's global id, such as "gid://gitlab/Ci::Build/12"
+ */
+export function playJobMutation(id) {
+  return `mutation { jobPlay(input: { id: ${JSON.stringify(id)} }) { errors } }`;
+}
+
+/**
+ * The first error of the answer to `playJobMutation`, or null when the job plays
+ * @param {any} answer
+ * @return {string | null}
+ */
+export function playError(answer) {
+  return answer?.errors?.[0]?.message ?? answer?.data?.jobPlay?.errors?.[0] ?? null;
 }
 
 /**

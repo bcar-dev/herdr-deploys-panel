@@ -97,7 +97,20 @@ test("a right click opens the deploy's menu, with its pipeline's page, and keeps
   assert.equal(context.stopped, 1);
   assert.deepEqual(recorded.opened, [{ ...MENU, height: 130, props: { part: "menu", list: "list-1",
     logs: datadogUrl("app.datadoghq.com", "staging", "storefront-*", NOW), pull: PULL_URL, run: RUN_URL, fix: null,
-    site: "github" } }]);
+    deploy: null, site: "github" } }]);
+});
+
+test("a merge whose deploy job has not run says Merged in blue, and its menu offers the job in a fifth row", () => {
+  const { draw } = rowsOf();
+  const merged = gitlabDeploy({ checks: [check({ url: PIPELINE_URL })],
+    job: { id: "gid://gitlab/Ci::Build/5", run: Run.MERGED, playable: true } });
+  const row = draw(merged);
+  const run = byId(row, runId(merged));
+  assert.deepEqual(texts(run), ["Merged"]);
+  assert.deepEqual([run.$children[0].$args, last(run, "text_color")], [[icon(Icon.GIT_MERGE)], "#428fdc"]);
+  fire(row, "on_mouse_down:right", {}, context);
+  const [menu] = recorded.opened;
+  assert.deepEqual([menu.height, menu.props.deploy, menu.props.fix], [160, merged, null]);
 });
 
 test("a failed pipeline's menu offers an agent in a fifth row", () => {

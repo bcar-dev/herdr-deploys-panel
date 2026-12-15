@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { recorded, reset } from "herdr";
-import { Icon, icon } from "../../mods/deploys/config.js";
+import { Icon, Palette, icon } from "../../mods/deploys/config.js";
 import { fill } from "../../mods/deploys/lib/format.js";
+import { Ask, Run } from "../../mods/deploys/lib/model.js";
 import { ElementId } from "../../mods/deploys/parts/ids.js";
 import { DeployMenu, MenuKey } from "../../mods/deploys/parts/menu.js";
 import { fixesAfter } from "../../mods/deploys/store.js";
@@ -68,6 +69,34 @@ test("a merge request's menu names it so, and a merge with no run says so in a d
   assert.deepEqual([last(run, "text_color"), last(run.$children[0], "text_color")], [THEME.dim, THEME.dim]);
   const logs = itemOf(menu, MenuKey.LOGS);
   assert.deepEqual([last(logs, "text_color"), last(logs.$children[0], "text_color")], [THEME.foreground, THEME.muted]);
+});
+
+test("a deploy job to play shows a grey circle, and a click asks the button to play it", () => {
+  const deploy = gitlabDeploy({ job: { id: "gid://gitlab/Ci::Build/5", run: Run.MERGED, playable: true } });
+  const menu = new DeployMenu({ overlay: "menu-1", logs: LOGS, pull: MERGE_URL, run: PIPELINE_URL, site: "gitlab",
+    deploy }).render(THEME);
+  assert.equal(texts(menu)[0], "Run deploy job");
+  const item = itemOf(menu, MenuKey.DEPLOY);
+  assert.deepEqual([item.$children[0].$args, last(item.$children[0], "text_color")],
+    [[icon(Icon.CIRCLE)], THEME.muted]);
+  fire(item, "on_click", {}, context);
+  assert.deepEqual(fixesAfter(0).map((request) => [request.action, request.deploy]), [[Ask.DEPLOY, deploy]]);
+  assert.deepEqual(recorded.closed, ["menu-1"]);
+});
+
+test("a deploy job that ran shows a green check, and one that cannot be played does nothing", () => {
+  /** @param {string} run */
+  const itemFor = (run) => itemOf(new DeployMenu({ logs: LOGS, deploy: gitlabDeploy({
+    job: { id: "gid://gitlab/Ci::Build/5", run, playable: false } }) }).render(THEME), MenuKey.DEPLOY);
+  const done = itemFor(Run.PASSED);
+  assert.deepEqual([done.$children[0].$args, last(done.$children[0], "text_color")],
+    [[icon(Icon.PASSED)], Palette.PASSED.dark]);
+  assert.equal(handles(done, "on_click"), false);
+  const running = itemFor(Run.RUNNING);
+  assert.deepEqual([running.$children[0].$args, last(running.$children[0], "text_color")], [[icon(Icon.CIRCLE)],
+    THEME.dim]);
+  assert.equal(handles(running, "on_click"), false);
+  assert.ok(!texts(new DeployMenu({ logs: LOGS, deploy: null }).render(THEME)).includes("Run deploy job"));
 });
 
 test("a failed pipeline's menu offers an agent first, which the button is asked to start", () => {

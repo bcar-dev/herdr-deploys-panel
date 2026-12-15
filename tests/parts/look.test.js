@@ -49,6 +49,9 @@ test("a finished run says it failed or deployed, and a merge with no pipeline sa
     icon: icon(Icon.CIRCLE_X) });
   assert.deepEqual(markOf({ run: Run.PASSED, left: null }), { words: "Deployed", color: Palette.PASSED.dark,
     icon: icon(Icon.PASSED) });
+  assert.deepEqual(markOf({ run: Run.MERGED, left: null }), { words: "Merged", color: Palette.MERGED.dark,
+    icon: icon(Icon.GIT_MERGE) });
+  assert.equal(runColor(Run.MERGED, LIGHT_THEME), Palette.MERGED.light);
   assert.deepEqual(markOf({ run: Run.NONE, left: null }), { words: "No pipeline", color: THEME.muted,
     icon: icon(Icon.CIRCLE_DASHED) });
 });

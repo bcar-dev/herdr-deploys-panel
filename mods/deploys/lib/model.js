@@ -1,6 +1,8 @@
-/** A post-merge pipeline's state, and a check's */
+/**
+ * A post-merge pipeline's state, and a check's. Merged is a pipeline that ended well while its deploy job has not run
+ */
 export const Run = Object.freeze({
-  RUNNING: "running", FAILED: "failed", PASSED: "passed", PENDING: "pending", NONE: "none",
+  RUNNING: "running", FAILED: "failed", PASSED: "passed", PENDING: "pending", NONE: "none", MERGED: "merged",
 });
 
 /** The runs that are still under way, so the top-bar flame pulses and the list reads again sooner */
@@ -10,6 +12,9 @@ export const Site = Object.freeze({ GITHUB: "github", GITLAB: "gitlab" });
 
 /** What the mod is doing for a merge, shown on its row in place of the pipeline */
 export const Work = Object.freeze({ STARTING: "starting" });
+
+/** What a request asks the button for: an agent on a failed pipeline, or a play of the merge's deploy job */
+export const Ask = Object.freeze({ FIX: "fix", DEPLOY: "deploy" });
 
 /** The environments by default. Each is a branch, the name its Datadog `env` tag carries, and the only head it takes */
 export const DEFAULT_ENVIRONMENTS = Object.freeze([

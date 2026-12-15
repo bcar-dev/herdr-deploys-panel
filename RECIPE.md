@@ -46,8 +46,10 @@ otherwise clear and its right corners are rounded 11 px like the sheet's. 13 px 
   - The pipeline's mark is a 12 px icon and 12 px words in one color. Running: a still progress mark in the accent
     color and "Deploying", or "4m left" once the pipeline's usual length is known. A merge of under 5 minutes ago with
     no pipeline yet: the same mark and "Starting". Passed: a filled check, green (`#30d158`, `#1f8f43` on light),
-    "Deployed". Failed: Lucide's circle-x, red (`#ef5350`, `#c62828` on light), "Failed". No pipeline: a dashed circle,
-    muted, "No pipeline". While an agent starts for the merge: the progress mark, accent, "Starting an agent".
+    "Deployed". Merged, a GitLab pipeline that ended well while its deploy job has not run: Lucide's git-merge, GitLab's
+    blue (`#428fdc`, `#1f75cb` on light), "Merged". Failed: Lucide's circle-x, red (`#ef5350`, `#c62828` on light),
+    "Failed". No pipeline: a dashed circle, muted, "No pipeline". While an agent starts for the merge: the progress
+    mark, accent, "Starting an agent".
   - The second line, 14 px in, 12 px, muted: the merge's number in the dim color, `#12` for a pull request and `!491`
     for a merge request, then its title, cut short.
 - **Service colors** come from 15 tints with no bright red, amber, green or cyan, which mean a pipeline's state. A
@@ -66,8 +68,10 @@ service:storefront-*", and on a failed pipeline a second line, "Click Failed to 
 pipeline". The reload button's says "Reload" with an R keycap; the warning's says "Last read failed: " and the error.
 
 **The menu,** on a right click on a row: a 230 px popup in the popover color, 4 px padding, rows of 30 px with a 14 px
-muted icon, 8 px apart, 6 px corners. "Fix with an agent" (Lucide's bot), only on a failed pipeline; "Open live logs";
-"Open pull request" or "Open merge request"; "Open pipeline run", or "No pipeline run" dimmed; "Copy live logs link".
+muted icon, 8 px apart, 6 px corners. "Fix with an agent" (Lucide's bot), only on a failed pipeline; "Run deploy job",
+only on a GitLab merge with a deploy job, with Lucide's circle until the job ran, then a green check, and dimmed while
+the job cannot be played; "Open live logs"; "Open pull request" or "Open merge request"; "Open pipeline run", or "No
+pipeline run" dimmed; "Copy live logs link".
 
 ## How it behaves
 
@@ -83,13 +87,19 @@ muted icon, 8 px apart, 6 px corners. "Fix with an agent" (Lucide's bot), only o
   your top-level groups with a commit of yours. A merge that answers two searches is listed once.
 - **The pipeline.** On GitHub, the checks of the merge commit: failed when one failed, running while one runs, else
   passed; a cancelled or skipped check counts as passed. On GitLab, the pipeline the merge commit started; one that
-  waits on a manual job counts as passed. "4m left" is the longest time left among the running checks: the median
-  length of the workflow's last 5 passed runs on that branch, minus the time since the check started.
+  waits on a manual job counts as passed. Its deploy job is the job, among the jobs of the commit's last 5 pipelines,
+  whose GitLab environment has the environment's name: one that succeeded, else one running, else one waiting to be
+  played. A passed pipeline is merged until that job succeeds, and deploying while it runs; with no such job, it is
+  deployed. The pipelines are asked for 10 merges at a time, under GitLab's complexity limit. "4m left" is the longest
+  time left among the running checks: the median length of the workflow's last 5 passed runs on that branch, minus the
+  time since the check started.
 - **A click on a row** opens Datadog's live tail for `env:<environment> service:<repository>-*`, streaming, its first
   page reaching 15 minutes back. A click on "Failed" asks for an agent instead and does not open the logs. In a popup,
   both close the popup.
 - **The menu's items** open the live logs, the pull or merge request and the pipeline run in the browser, copy the
-  live logs' link and show "Copied the live logs link" for 1.5 s, or ask for an agent. Each closes the menu.
+  live logs' link and show "Copied the live logs link" for 1.5 s, ask for an agent, or ask to play the deploy job. Each
+  closes the menu. The rocket's block plays the job, then reads at once; when GitLab refuses, a notification says
+  "Could not run the deploy job of rewards!540" and why.
 - **Fixing a failed pipeline.** The rocket's block starts the agent, even when the click came from the panel or a popup.
   The row shows "Starting an agent" until the new space opens. The agent starts in a new space named after the merge
   (`storefront#12`), in a tab named `pipeline`, on a new branch `fix/<branch>-pipeline-<pipeline id>` made from the

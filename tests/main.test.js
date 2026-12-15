@@ -8,10 +8,11 @@ import { ElementId } from "../mods/deploys/parts/ids.js";
 import { DeployList } from "../mods/deploys/parts/list.js";
 import { DeployMenu } from "../mods/deploys/parts/menu.js";
 import { DeployPanel } from "../mods/deploys/parts/panel.js";
-import { askFix } from "../mods/deploys/store.js";
+import { Run } from "../mods/deploys/lib/model.js";
+import { askDeploy, askFix } from "../mods/deploys/store.js";
 import { fakeContext } from "./fixtures/context.js";
-import { PULL_URL, githubDeploy } from "./fixtures/merges.js";
-import { Question, asked, ok, shell } from "./fixtures/shell.js";
+import { PULL_URL, githubDeploy, gitlabDeploy } from "./fixtures/merges.js";
+import { Question, asked, json, ok, shell } from "./fixtures/shell.js";
 import { StoreKey, layoutWith } from "./fixtures/store.js";
 import { THEME } from "./fixtures/theme.js";
 import { byId, texts } from "./fixtures/tree.js";
@@ -123,4 +124,15 @@ test("the button starts the agents asked for since it started, once each, not th
   view.render(context);
   await context.spawned[3];
   assert.equal(recorded.ran.filter(([command]) => command === "space.new").length, 1, "another button took it");
+});
+
+test("the button plays the deploy jobs asked for", async () => {
+  stub.exec = shell({ [Question.PLAY]: json({ data: { jobPlay: { errors: [] } } }) });
+  const { view, context } = start({ gitlab: false });
+  await context.spawned[0];
+  askDeploy(gitlabDeploy({ job: { id: "gid://gitlab/Ci::Build/5", run: Run.MERGED, playable: true } }));
+  view.render(context);
+  await context.spawned[2];
+  assert.equal(asked(recorded, Question.PLAY), 1);
+  assert.equal(recorded.ran.filter(([command]) => command === "space.new").length, 0, "and starts no agent");
 });

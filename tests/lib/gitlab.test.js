@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  GROUPS_QUERY, failedJobsQuery, gitlabMergesQuery, gitlabPipelinesQuery, gitlabWorkflow, readFailedJobs,
-  readGitlabMerges, readGitlabPipeline, readGroups, readMergeRequest,
+  GROUPS_QUERY, PIPELINES_PER_QUERY, failedJobsQuery, gitlabMergesQuery, gitlabPipelinesQuery, gitlabWorkflow,
+  playError, playJobMutation, readFailedJobs, readGitlabMerges, readGitlabPipeline, readGroups, readMergeRequest,
 } from "../../mods/deploys/lib/gitlab.js";
 import { reference } from "../../mods/deploys/lib/links.js";
 import { Run, Site } from "../../mods/deploys/lib/model.js";
@@ -128,8 +128,52 @@ test("a pipeline with no page, no start or no id keeps what it has, and a merge 
   assert.deepEqual([created.checks[0].url, created.checks[0].startedAt, created.checks[0].runId, created.durationMs],
     [null, ago(1), null, null]);
   assert.equal(readGitlabPipeline(pipelinesAnswer({ status: "CREATED" }), 0, gitlabDeploy()).checks[0].startedAt, null);
-  assert.deepEqual(readGitlabPipeline(pipelinesAnswer(null), 0, gitlabDeploy()), { checks: [], durationMs: null });
-  assert.deepEqual(readGitlabPipeline(null, 0, gitlabDeploy()), { checks: [], durationMs: null });
+  const none = { checks: [], job: null, durationMs: null };
+  assert.deepEqual(readGitlabPipeline(pipelinesAnswer(null), 0, gitlabDeploy()), none);
+  assert.deepEqual(readGitlabPipeline(null, 0, gitlabDeploy()), none);
+});
+
+test("each merge's commit is asked for the jobs of its pipelines, and the merges a few at a time", () => {
+  const query = gitlabPipelinesQuery([gitlabDeploy(), gitlabDeploy({ sha: null })]);
+  assert.match(query, /\{ id status path startedAt createdAt \} all: pipelines\(sha: "abc123", first: 5\)/);
+  assert.match(query, /\{ nodes \{ jobs \{ nodes \{ id status expandedEnvironmentName \} \} \} \}/,
+    "the jobs of each pipeline, with the environment each deploys to");
+  assert.equal(query.match(/all: /g)?.length, 1, "a merge with no commit has no pipelines to search");
+  assert.equal(PIPELINES_PER_QUERY, 10);
+});
+
+/**
+ * A pipelines answer whose commit ran pipelines with these jobs, each `[status, environment]`
+ * @param {[string, string | null][][]} pipelines
+ */
+function jobsAnswer(pipelines) {
+  const nodes = pipelines.map((jobs) => ({ jobs: { nodes: jobs.map(([status, expandedEnvironmentName], nth) => ({
+    id: `gid://gitlab/Ci::Build/${status}-${nth}`, status, expandedEnvironmentName })) } }));
+  return { data: { d0: { pipeline: { status: "SUCCESS" }, all: { nodes: [...nodes, null] }, recent: { nodes: [] } } } };
+}
+
+test("a merge's deploy job is the one that deployed to its environment, else one deploying, else one to play", () => {
+  /** @param {[string, string | null][][]} pipelines */
+  const jobOf = (pipelines) => readGitlabPipeline(jobsAnswer(pipelines), 0, gitlabDeploy()).job;
+  const waiting = ["MANUAL", "staging"];
+  assert.deepEqual(jobOf([[["SUCCESS", null], waiting, ["MANUAL", "production"]]]),
+    { id: "gid://gitlab/Ci::Build/MANUAL-1", run: Run.MERGED, playable: true });
+  assert.deepEqual(jobOf([[waiting], [["SUCCESS", "staging"]]]),
+    { id: "gid://gitlab/Ci::Build/SUCCESS-0", run: Run.PASSED, playable: false }, "deployed from another pipeline");
+  assert.equal(jobOf([[waiting], [["PENDING", "staging"]]])?.run, Run.RUNNING);
+  assert.deepEqual(jobOf([[["CREATED", "staging"]], [waiting]])?.id, "gid://gitlab/Ci::Build/MANUAL-0");
+  assert.deepEqual(jobOf([[["FAILED", "staging"]]]), { id: "gid://gitlab/Ci::Build/FAILED-0", run: Run.MERGED,
+    playable: false });
+  assert.equal(jobOf([[["SUCCESS", "review/back-540"]]]), null, "no job deploys to staging");
+});
+
+test("a deploy job is played by its id, and GitLab's error says why it did not play", () => {
+  assert.equal(playJobMutation("gid://gitlab/Ci::Build/12"),
+    'mutation { jobPlay(input: { id: "gid://gitlab/Ci::Build/12" }) { errors } }');
+  assert.equal(playError({ data: { jobPlay: { errors: [] } } }), null);
+  assert.equal(playError({ data: { jobPlay: { errors: ["Unplayable job"] } } }), "Unplayable job");
+  assert.equal(playError({ data: { jobPlay: null }, errors: [{ message: "not allowed" }] }), "not allowed");
+  assert.equal(playError(null), null);
 });
 
 test("on GitLab, the pipeline's failed jobs are asked for, leaving out those allowed to fail", () => {

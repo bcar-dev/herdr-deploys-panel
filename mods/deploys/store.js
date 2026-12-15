@@ -1,6 +1,6 @@
 import { setShared, shared, window } from "herdr";
 import { FAST_REFRESH_MS, GH_TIMEOUT_MS, REFRESH_MS } from "./config.js";
-import { Run, Site } from "./lib/model.js";
+import { Ask, Run, Site } from "./lib/model.js";
 import { lengthsOn } from "./lib/pipeline.js";
 import { learnedLengths, readGithub, readGitlab, settle } from "./sources.js";
 
@@ -46,7 +46,7 @@ export function isFetching() {
  */
 function isDue(current) {
   if (!current) return true;
-  const running = current.deploys.some((deploy) => !deploy.checks.length
+  const running = current.deploys.some((deploy) => !deploy.checks.length || deploy.job?.run === Run.RUNNING
     || deploy.checks.some((check) => check.run === Run.RUNNING));
   return Date.now() - current.fetchedAt >= (running ? FAST_REFRESH_MS : REFRESH_MS);
 }
@@ -111,14 +111,31 @@ function fixes() {
 }
 
 /**
- * Hands a failed pipeline to the button, which starts the agent. The panel's click and the popups' land here, since
+ * Hands a merge to the button, which does what the request asks. The panel's click and the popups' land here, since
  * Herdr ends a popup's tasks as it closes. `at` tells one request from the next, so it grows even within a millisecond
+ * @param {Deploy} deploy
+ * @param {string} action one of Ask
+ */
+function ask(deploy, action) {
+  const queue = fixes();
+  const at = Math.max(Date.now(), (queue.at(-1)?.at ?? 0) + 1);
+  setShared(Key.FIXES, [...queue.slice(1 - FIXES_KEPT), { at, deploy, action }]);
+}
+
+/**
+ * Asks the button for an agent that fixes the merge's failed pipeline
  * @param {Deploy} deploy
  */
 export function askFix(deploy) {
-  const queue = fixes();
-  const at = Math.max(Date.now(), (queue.at(-1)?.at ?? 0) + 1);
-  setShared(Key.FIXES, [...queue.slice(1 - FIXES_KEPT), { at, deploy }]);
+  ask(deploy, Ask.FIX);
+}
+
+/**
+ * Asks the button to play the merge's deploy job
+ * @param {Deploy} deploy
+ */
+export function askDeploy(deploy) {
+  ask(deploy, Ask.DEPLOY);
 }
 
 /**

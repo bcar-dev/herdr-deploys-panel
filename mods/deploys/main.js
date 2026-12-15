@@ -1,7 +1,8 @@
 import { View } from "gpui-kit";
 import { checking, layout, nextCommand, props, theme } from "herdr";
 import { MOD, TICK_MS } from "./config.js";
-import { fixPipeline } from "./actions.js";
+import { fixPipeline, runDeployJob } from "./actions.js";
+import { Ask } from "./lib/model.js";
 import { findNode, readSettings } from "./lib/settings.js";
 import { DeployButton } from "./parts/button.js";
 import { DeployList } from "./parts/list.js";
@@ -69,8 +70,8 @@ function answerCommands(context) {
  * What you shipped in the last hour. It is the pull requests you were assigned to, or wrote a commit of, merged into a
  * deployed branch, with their post-merge pipeline and a link to the service's live logs in Datadog. Herdr runs one copy
  * of the mod per block, and the `part` prop says what each draws. Only the button reads GitHub and GitLab, and the
- * panel and popups draw what it read. The button also starts the agents a failed pipeline's click asks for, since a
- * popup's tasks end as it closes
+ * panel and popups draw what it read. The button also starts the agents a failed pipeline's click asks for, and plays
+ * the deploy jobs the menu asks for, since a popup's tasks end as it closes
  */
 export default class Deploys extends View {
   /** @type {DeployButton | DeployList | DeployMenu | DeployPanel} */ part;
@@ -98,15 +99,17 @@ export default class Deploys extends View {
   }
 
   /**
-   * Starts the agents asked for since the last drawing. A request changes the shared state, which draws every block
+   * Starts the agents and plays the deploy jobs asked for since the last drawing. A request changes the shared state,
+   * which draws every block
    * @param {Context} context
    */
   serveFixes(context) {
     const button = /** @type {DeployButton} */ (this.part);
     for (const request of store.fixesAfter(/** @type {number} */ (this.fixServedAt))) {
       this.fixServedAt = request.at;
+      const serve = request.action === Ask.DEPLOY ? runDeployJob : fixPipeline;
       context.spawn(async () => {
-        if (store.claimFix(request.at)) await fixPipeline(request.deploy, readSettings(button.rawSettings()));
+        if (store.claimFix(request.at)) await serve(request.deploy, readSettings(button.rawSettings()));
       });
     }
   }
