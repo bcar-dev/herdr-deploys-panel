@@ -42,7 +42,10 @@ export const GH_TIMEOUT_MS = 30_000;
 export const CLONE_TIMEOUT_MS = 600_000;
 export const DURATION_TTL_MS = 30 * 60_000;
 export const OWNERS_TTL_MS = 24 * 60 * 60_000;
-/** How long the verdict "your commit is in it" is kept. It is longer than the longest window anyone sets */
+/**
+ * How long what a merged request never changes is kept: whether your commit is in it, and the commit it was squashed
+ * into. It is longer than the longest window anyone sets
+ */
 export const MINE_TTL_MS = 2 * 24 * 60 * 60_000;
 
 export const Text = Object.freeze({ CAPTION: 11, SMALL: 12, BAR: 12.5, BODY: 13 });

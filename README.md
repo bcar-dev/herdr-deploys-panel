@@ -20,11 +20,12 @@ panel of the stack closes it.
 Each row shows the service in its own color, with a filled dot for production and a ring for staging. Then come the
 environment, the pipeline and when the merge happened. The pipeline is deploying, with the time left once its usual
 length is known, merged, deployed or failed. A merge of the last 5 minutes with no pipeline yet is starting, and an
-older one has no pipeline. On GitLab, a merge whose pipeline ended well reads **Merged**, in blue, until its deploy
-job ran, then **Deployed**, in green. The deploy job is the job of one of the commit's pipelines whose GitLab
-environment has the environment's name, such as `deploy-staging` with `environment: staging`. A repository with no such
-job counts as deployed once its pipeline ends well, even one that waits on a manual job. The second line is the pull
-request, such as `#12`, or the merge request, such as `!491`.
+older one has no pipeline. On GitLab, the pipeline is the one the merge started on its branch, such as `dev`, on the
+commit it landed as, a squashed one's included; the merge request's own pipelines never count. A merge whose pipeline
+ended well reads **Merged**, in blue, until that pipeline's deploy job ran, then **Deployed**, in green. The deploy job
+is the job whose GitLab environment has the environment's name, such as `deploy-staging` with `environment: staging`.
+A repository with no such job counts as deployed once its pipeline ends well, even one that waits on a manual job. The
+second line is the pull request, such as `#12`, or the merge request, such as `!491`.
 
 - **Click a row** to open Datadog's live tail, `env:<environment> service:<repository>-*`, which streams
   (`live=true`). `datadog.services` names another service pattern.

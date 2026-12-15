@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   GROUPS_QUERY, PIPELINES_PER_QUERY, failedJobsQuery, gitlabMergesQuery, gitlabPipelinesQuery, gitlabWorkflow,
-  playError, playJobMutation, readFailedJobs, readGitlabMerges, readGitlabPipeline, readGroups, readMergeRequest,
+  mergeRequestPath, playError, playJobMutation, readFailedJobs, readGitlabMerges, readGitlabPipeline, readGroups,
+  readMergeRequest,
 } from "../../mods/deploys/lib/gitlab.js";
 import { reference } from "../../mods/deploys/lib/links.js";
 import { Run, Site } from "../../mods/deploys/lib/model.js";
@@ -33,7 +34,8 @@ function releaseNode(authors, overrides = {}) {
  * @param {number[]} [durations] the branch's last passed pipelines, in seconds
  */
 function pipelinesAnswer(run, durations = []) {
-  return { data: { d0: { pipeline: run, recent: { nodes: durations.map((duration) => ({ duration })) } } } };
+  return { data: { d0: { branch: { nodes: run ? [run] : [] },
+    recent: { nodes: durations.map((duration) => ({ duration })) } } } };
 }
 
 test("GitLab is asked for your assigned merges from any branch per environment, and for your groups' releases", () => {
@@ -95,9 +97,12 @@ test("releases are searched in your top-level groups", () => {
   assert.deepEqual(readGroups({}), []);
 });
 
-test("each merge's pipeline is asked for by its commit, with its branch's last passed pipelines", () => {
+test("a merge's pipeline is the one its commit's push to its branch started, with the branch's passed ones", () => {
   const query = gitlabPipelinesQuery([gitlabDeploy(), gitlabDeploy({ sha: null, nameWithOwner: "example/loyalty" })]);
-  assert.match(query, /d0: project\(fullPath: "example\/rewards"\) \{ pipeline\(sha: "abc123"\) \{ id status path/);
+  assert.ok(query.includes('d0: project(fullPath: "example/rewards") { branch: pipelines(ref: "dev", sha: "abc123",'
+    + ' source: "push", first: 1) { nodes { id status path startedAt createdAt'));
+  assert.match(query, /jobs \{ nodes \{ id status expandedEnvironmentName \} \}/,
+    "with its jobs and their environment");
   assert.match(query, /recent: pipelines\(ref: "dev", status: SUCCESS, first: 5\)/);
   assert.match(query, /d1: project\(fullPath: "example\/loyalty"\) \{ recent:/);
   assert.equal(gitlabWorkflow(gitlabDeploy()), "gitlab:example/rewards");
@@ -133,38 +138,46 @@ test("a pipeline with no page, no start or no id keeps what it has, and a merge 
   assert.deepEqual(readGitlabPipeline(null, 0, gitlabDeploy()), none);
 });
 
-test("each merge's commit is asked for the jobs of its pipelines, and the merges a few at a time", () => {
+test("a merge with no commit has no pipeline to ask for, and the merges are asked for a few at a time", () => {
   const query = gitlabPipelinesQuery([gitlabDeploy(), gitlabDeploy({ sha: null })]);
-  assert.match(query, /\{ id status path startedAt createdAt \} all: pipelines\(sha: "abc123", first: 5\)/);
-  assert.match(query, /\{ nodes \{ jobs \{ nodes \{ id status expandedEnvironmentName \} \} \} \}/,
-    "the jobs of each pipeline, with the environment each deploys to");
-  assert.equal(query.match(/all: /g)?.length, 1, "a merge with no commit has no pipelines to search");
-  assert.equal(PIPELINES_PER_QUERY, 10);
+  assert.equal(query.match(/branch: /g)?.length, 1);
+  assert.equal(PIPELINES_PER_QUERY, 8);
 });
 
 /**
- * A pipelines answer whose commit ran pipelines with these jobs, each `[status, environment]`
- * @param {[string, string | null][][]} pipelines
+ * A pipelines answer whose pipeline has these jobs, each `[status, environment]`
+ * @param {[string, string | null][]} jobs
  */
-function jobsAnswer(pipelines) {
-  const nodes = pipelines.map((jobs) => ({ jobs: { nodes: jobs.map(([status, expandedEnvironmentName], nth) => ({
-    id: `gid://gitlab/Ci::Build/${status}-${nth}`, status, expandedEnvironmentName })) } }));
-  return { data: { d0: { pipeline: { status: "SUCCESS" }, all: { nodes: [...nodes, null] }, recent: { nodes: [] } } } };
+function jobsAnswer(jobs) {
+  const nodes = jobs.map(([status, expandedEnvironmentName], nth) => ({ id: `gid://gitlab/Ci::Build/${status}-${nth}`,
+    status, expandedEnvironmentName }));
+  return pipelinesAnswer({ status: "SUCCESS", jobs: { nodes: [...nodes, null] } });
 }
 
-test("a merge's deploy job is the one that deployed to its environment, else one deploying, else one to play", () => {
-  /** @param {[string, string | null][][]} pipelines */
-  const jobOf = (pipelines) => readGitlabPipeline(jobsAnswer(pipelines), 0, gitlabDeploy()).job;
+test("a merge's deploy job is its pipeline's job for its environment: one that deployed, deploying, or to play", () => {
+  /** @param {[string, string | null][]} jobs */
+  const jobOf = (jobs) => readGitlabPipeline(jobsAnswer(jobs), 0, gitlabDeploy()).job;
+  /** @type {[string, string]} */
   const waiting = ["MANUAL", "staging"];
-  assert.deepEqual(jobOf([[["SUCCESS", null], waiting, ["MANUAL", "production"]]]),
+  assert.deepEqual(jobOf([["SUCCESS", null], waiting, ["MANUAL", "production"]]),
     { id: "gid://gitlab/Ci::Build/MANUAL-1", run: Run.MERGED, playable: true });
-  assert.deepEqual(jobOf([[waiting], [["SUCCESS", "staging"]]]),
-    { id: "gid://gitlab/Ci::Build/SUCCESS-0", run: Run.PASSED, playable: false }, "deployed from another pipeline");
-  assert.equal(jobOf([[waiting], [["PENDING", "staging"]]])?.run, Run.RUNNING);
-  assert.deepEqual(jobOf([[["CREATED", "staging"]], [waiting]])?.id, "gid://gitlab/Ci::Build/MANUAL-0");
-  assert.deepEqual(jobOf([[["FAILED", "staging"]]]), { id: "gid://gitlab/Ci::Build/FAILED-0", run: Run.MERGED,
+  assert.deepEqual(jobOf([waiting, ["SUCCESS", "staging"]]),
+    { id: "gid://gitlab/Ci::Build/SUCCESS-1", run: Run.PASSED, playable: false });
+  assert.equal(jobOf([waiting, ["PENDING", "staging"]])?.run, Run.RUNNING);
+  assert.equal(jobOf([["CREATED", "staging"], waiting])?.id, "gid://gitlab/Ci::Build/MANUAL-1");
+  assert.deepEqual(jobOf([["FAILED", "staging"]]), { id: "gid://gitlab/Ci::Build/FAILED-0", run: Run.MERGED,
     playable: false });
-  assert.equal(jobOf([[["SUCCESS", "review/back-540"]]]), null, "no job deploys to staging");
+  assert.equal(jobOf([["SUCCESS", "review/back-540"]]), null, "no job deploys to staging");
+  assert.equal(readGitlabPipeline(pipelinesAnswer({ status: "SUCCESS" }), 0, gitlabDeploy()).job, null);
+});
+
+test("a squashed merge request's commit is left to the REST API, which names it", () => {
+  const squashed = readMergeRequest(mergeRequestNode({ mergeCommitSha: null, squash: true }), STAGING, "sofia");
+  assert.equal(squashed.sha, null);
+  const merged = readMergeRequest(mergeRequestNode({ squash: true }), STAGING, "sofia");
+  assert.equal(merged.sha, "abc123", "a merge commit is the commit, squashed or not");
+  assert.equal(mergeRequestPath(gitlabDeploy({ nameWithOwner: "example/back end" })),
+    "projects/example%2Fback%20end/merge_requests/540");
 });
 
 test("a deploy job is played by its id, and GitLab's error says why it did not play", () => {

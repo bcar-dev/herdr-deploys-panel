@@ -86,11 +86,14 @@ pipeline run" dimmed; "Copy live logs link".
   release. On GitLab, the merge requests assigned to you from any branch, and every release from `dev` into `main` in
   your top-level groups with a commit of yours. A merge that answers two searches is listed once.
 - **The pipeline.** On GitHub, the checks of the merge commit: failed when one failed, running while one runs, else
-  passed; a cancelled or skipped check counts as passed. On GitLab, the pipeline the merge commit started; one that
-  waits on a manual job counts as passed. Its deploy job is the job, among the jobs of the commit's last 5 pipelines,
-  whose GitLab environment has the environment's name: one that succeeded, else one running, else one waiting to be
-  played. A passed pipeline is merged until that job succeeds, and deploying while it runs; with no such job, it is
-  deployed. The pipelines are asked for 10 merges at a time, under GitLab's complexity limit. "4m left" is the longest
+  passed; a cancelled or skipped check counts as passed. On GitLab, the pipeline the merge started on its branch: the
+  last one a push to that branch started on the commit the merge landed as, which is the merge commit, else for a
+  squashed merge request the squash commit, else its head. GraphQL does not name a squash commit, so the REST API is
+  asked for it once per merge. The merge request's own pipelines never count. A pipeline that waits on a manual job
+  counts as passed. Its deploy job is the job of that pipeline whose GitLab environment has the environment's name: one
+  that succeeded, else one running, else one waiting to be played. A passed pipeline is merged until that job
+  succeeds, and deploying while it runs; with no such job, it is deployed. The pipelines are asked for 8 merges at a
+  time, under GitLab's complexity limit. "4m left" is the longest
   time left among the running checks: the median length of the workflow's last 5 passed runs on that branch, minus the
   time since the check started.
 - **A click on a row** opens Datadog's live tail for `env:<environment> service:<repository>-*`, streaming, its first

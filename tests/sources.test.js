@@ -147,8 +147,9 @@ test("GitLab's merges come with the pipeline each started and how long their bra
   stub.exec = shell({
     [Question.GROUPS]: json({ data: { currentUser: { groups: { nodes: [{ fullPath: "example" }] } } } }),
     [Question.GITLAB_MERGES]: json(gitlabMergesAnswer([[mergeRequestNode()], []])),
-    [Question.PIPELINES]: json({ data: { d0: { pipeline: { id: "gid://gitlab/Ci::Pipeline/77", status: "FAILED",
-      path: "/example/rewards/-/pipelines/77", startedAt: ago(5) }, recent: { nodes: [{ duration: 420 }] } } } }),
+    [Question.PIPELINES]: json({ data: { d0: { branch: { nodes: [{ id: "gid://gitlab/Ci::Pipeline/77",
+      status: "FAILED", path: "/example/rewards/-/pipelines/77", startedAt: ago(5) }] },
+    recent: { nodes: [{ duration: 420 }] } } } }),
   });
   const gitlab = { host: "", groups: [] };
   const { deploys, login } = await readGitlab(settingsWith(), gitlab, SINCE);
@@ -175,25 +176,50 @@ test("GitLab's groups come from the settings, and none are asked without a relea
 
 test("a GitLab pipeline whose branch has no passed one learns no length", async () => {
   stub.exec = shell({ [Question.GITLAB_MERGES]: json(gitlabMergesAnswer([[mergeRequestNode()]])),
-    [Question.PIPELINES]: json({ data: { d0: { pipeline: null, recent: { nodes: [] } } } }) });
+    [Question.PIPELINES]: json({ data: { d0: { branch: { nodes: [] }, recent: { nodes: [] } } } }) });
   const { deploys } = await readGitlab(settingsWith({ environments: [STAGING] }), { host: "", groups: [] }, SINCE);
   assert.deepEqual(deploys[0].checks, []);
   assert.deepEqual(learnedLengths(), {});
 });
 
-test("GitLab's pipelines are asked for ten merges at a time, and each merge gets its deploy job", async () => {
-  const nodes = Array.from({ length: 11 }, (_, nth) => mergeRequestNode({ iid: String(nth),
+test("GitLab's pipelines are asked for eight merges at a time, and each merge gets its deploy job", async () => {
+  const nodes = Array.from({ length: 9 }, (_, nth) => mergeRequestNode({ iid: String(nth),
     webUrl: `${MERGE_URL}${nth}` }));
   const job = { id: "gid://gitlab/Ci::Build/5", status: "MANUAL", expandedEnvironmentName: "staging" };
-  const project = { pipeline: null, all: { nodes: [{ jobs: { nodes: [job] } }] }, recent: { nodes: [] } };
-  const answer = { data: Object.fromEntries(Array.from({ length: 10 }, (_, nth) => [`d${nth}`, project])) };
+  const project = { branch: { nodes: [{ status: "MANUAL", jobs: { nodes: [job] } }] }, recent: { nodes: [] } };
+  const answer = { data: Object.fromEntries(Array.from({ length: 8 }, (_, nth) => [`d${nth}`, project])) };
   stub.exec = shell({ [Question.GITLAB_MERGES]: json(gitlabMergesAnswer([nodes])),
     [Question.PIPELINES]: json(answer) });
   const { deploys } = await readGitlab(settingsWith({ environments: [STAGING] }), { host: "", groups: [] }, SINCE);
   assert.equal(asked(recorded, Question.PIPELINES), 2);
-  assert.match(recorded.executed[1][1][3], /d9: project/);
+  assert.match(recorded.executed[1][1][3], /d7: project/);
   assert.doesNotMatch(recorded.executed[2][1][3], /d1: project/);
-  assert.deepEqual(deploys.map((deploy) => deploy.job?.run), Array(11).fill(Run.MERGED));
+  assert.deepEqual(deploys.map((deploy) => deploy.job?.run), Array(9).fill(Run.MERGED));
+});
+
+test("a squashed merge request's pipeline is that of its squash commit, which is asked for once", async () => {
+  const squashed = mergeRequestNode({ mergeCommitSha: null, squash: true });
+  const unsquashed = mergeRequestNode({ iid: "541", webUrl: `${MERGE_URL}1`, mergeCommitSha: null, squash: true });
+  stub.exec = shell({ [Question.GITLAB_MERGES]: json(gitlabMergesAnswer([[squashed, unsquashed]])),
+    [Question.MERGE_REQUEST]: (/** @type {string[]} */ args) => (args[1].endsWith("/540")
+      ? json({ squash_commit_sha: "fed789" }) : json({})),
+    [Question.PIPELINES]: json({ data: {} }) });
+  const settings = settingsWith({ environments: [STAGING] });
+  const gitlab = { host: "", groups: [] };
+  const { deploys } = await readGitlab(settings, gitlab, SINCE);
+  assert.deepEqual(deploys.map((deploy) => deploy.sha), ["fed789", null], "a request REST names no commit of has none");
+  assert.deepEqual(recorded.executed.filter(([, args]) => args[1].startsWith("projects/")).map(([, args]) => args[1]),
+    ["projects/example%2Frewards/merge_requests/540", "projects/example%2Frewards/merge_requests/541"]);
+  assert.match(recorded.executed.at(-1)?.[1][3] ?? "", /branch: pipelines\(ref: "dev", sha: "fed789"/);
+  await readGitlab(settings, gitlab, SINCE);
+  assert.equal(asked(recorded, Question.MERGE_REQUEST), 2, "each is asked once");
+  clock.advance(MINE_TTL_MS);
+  stub.exec = shell({ [Question.GITLAB_MERGES]: json(gitlabMergesAnswer([[squashed]])),
+    [Question.MERGE_REQUEST]: failed("HTTP 502"), [Question.PIPELINES]: json({ data: {} }) });
+  const { deploys: [unread] } = await readGitlab(settings, gitlab, SINCE);
+  await readGitlab(settings, gitlab, SINCE);
+  assert.equal(unread.sha, null);
+  assert.equal(asked(recorded, Question.MERGE_REQUEST), 4, "a failed question is asked again on the next read");
 });
 
 test("a deploy job is played on the settings' GitLab, and GitLab's refusal is an error", async () => {

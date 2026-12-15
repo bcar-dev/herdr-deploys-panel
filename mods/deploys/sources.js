@@ -1,6 +1,6 @@
 import { setShared, shared } from "herdr";
 import { DURATION_TTL_MS, MINE_TTL_MS, OWNERS_TTL_MS } from "./config.js";
-import { MissingTool, githubApi, githubGraphql, gitlabGraphql, orNull } from "./cli.js";
+import { MissingTool, githubApi, githubGraphql, gitlabApi, gitlabGraphql, orNull } from "./cli.js";
 import { median } from "./lib/format.js";
 import {
   OWNERS_QUERY, commitsQuery, hasCommitBy, isAssignee, mergesQuery, passedRunsPath, readDeploy, readOwners, runLengths,
@@ -8,7 +8,7 @@ import {
 } from "./lib/github.js";
 import {
   GROUPS_QUERY, PIPELINES_PER_QUERY, failedJobsQuery, gitlabMergesQuery, gitlabPipelinesQuery, gitlabWorkflow,
-  playError, playJobMutation, readFailedJobs, readGitlabMerges, readGitlabPipeline, readGroups,
+  mergeRequestPath, playError, playJobMutation, readFailedJobs, readGitlabMerges, readGitlabPipeline, readGroups,
 } from "./lib/gitlab.js";
 import { gitlabOrigin } from "./lib/links.js";
 import { Run, siteOf } from "./lib/model.js";
@@ -20,6 +20,7 @@ const Key = Object.freeze({
   OWNERS: "deploys/owners",
   DURATIONS: "deploys/durations",
   GROUPS: "deploys/gitlab-groups",
+  SQUASHES: "deploys/squashes",
 });
 /** How many of a workflow's last passed runs give its length */
 const LEARNED_RUNS = 5;
@@ -177,6 +178,25 @@ async function readGitlabPipelines(deploys, gitlab) {
 }
 
 /**
+ * Sets the commit each squashed merge landed as, which only GitLab's REST API names. A merged request's commit never
+ * changes, so each is asked once. A failed question is asked again on the next refresh
+ * @param {Deploy[]} deploys the merges with no commit yet
+ * @param {GitlabSettings} gitlab
+ */
+async function landSquashes(deploys, gitlab) {
+  if (!deploys.length) return;
+  const now = Date.now();
+  const kept = /** @type {Record<string, { sha: string | null, at: number }>} */ (shared(Key.SQUASHES) ?? {});
+  const known = Object.fromEntries(Object.entries(kept).filter(([, entry]) => now - entry.at < MINE_TTL_MS));
+  await Promise.all(deploys.filter((deploy) => !(deploy.url in known)).map(async (deploy) => {
+    const answer = await orNull(gitlabApi(mergeRequestPath(deploy), gitlab));
+    if (answer) known[deploy.url] = { sha: answer.squash_commit_sha ?? null, at: now };
+  }));
+  setShared(Key.SQUASHES, known);
+  for (const deploy of deploys) deploy.sha = known[deploy.url]?.sha ?? null;
+}
+
+/**
  * Your merges on GitLab since a date, with the pipeline each started and how long its branch's pipelines take
  * @param {DeploySettings} settings
  * @param {GitlabSettings} gitlab
@@ -188,6 +208,7 @@ export async function readGitlab(settings, gitlab, since) {
   const groups = releases ? await gitlabGroups(gitlab) : [];
   const answer = await gitlabGraphql(gitlabMergesQuery(settings.environments, groups, since), gitlab);
   const { deploys } = readGitlabMerges(answer, settings.environments, groups);
+  await landSquashes(deploys.filter((deploy) => !deploy.sha), gitlab);
   if (deploys.length) await readGitlabPipelines(deploys, gitlab);
   return { deploys, login: null };
 }

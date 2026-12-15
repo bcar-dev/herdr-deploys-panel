@@ -70,6 +70,15 @@ export function githubGraphql(query) {
  * @param {{ host: string }} gitlab
  */
 export function gitlabGraphql(query, gitlab) {
+  return gitlabApi("graphql", gitlab, ["-f", `query=${query}`]);
+}
+
+/**
+ * @param {string} path a GitLab API path, or "graphql"
+ * @param {{ host: string }} gitlab
+ * @param {string[]} [args]
+ */
+export function gitlabApi(path, gitlab, args = []) {
   const host = gitlab.host ? ["--hostname", gitlab.host] : [];
-  return cli(Tool.GLAB, ["api", "graphql", ...host, "-f", `query=${query}`]);
+  return cli(Tool.GLAB, ["api", path, ...host, ...args]);
 }

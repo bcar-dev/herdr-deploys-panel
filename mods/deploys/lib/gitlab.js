@@ -6,20 +6,20 @@ import { Run, Site, isRelease } from "./model.js";
 const QUERY_FIRST = 30;
 /** How many of a branch's last passed pipelines give its pipelines' length */
 const LEARNED_PIPELINES = 5;
-/** How many pipelines of a merge's commit are searched for its deploy job: its merge request's, its branch's, others */
-const COMMIT_PIPELINES = 5;
 /**
- * The merges one pipelines question asks about. Each costs GitLab about 22 of the 250 complexity a question may have,
- * most of it the jobs of its commit's pipelines
+ * The merges one pipelines question asks about. Each costs GitLab 29 of the 250 complexity a question may have, most of
+ * it its pipeline's jobs
  */
-export const PIPELINES_PER_QUERY = 10;
+export const PIPELINES_PER_QUERY = 8;
 const ALIAS = Object.freeze({ ASSIGNED: "a", GROUP: "g", DEPLOY: "d" });
 /** A GitLab pipeline stands for every job of a merge, under this name */
 const PIPELINE = "pipeline";
+/** The source of the pipeline a merge starts on its branch. A merge request's pipelines on that branch are others */
+const PUSH = "push";
 /** The prefix of the workflow ids GitLab's pipeline lengths are learned under, so they never mix with GitHub's */
 export const GITLAB_WORKFLOW = "gitlab:";
 
-const MERGE_REQUEST_FIELDS = `iid title webUrl mergedAt sourceBranch targetBranch mergeCommitSha diffHeadSha
+const MERGE_REQUEST_FIELDS = `iid title webUrl mergedAt sourceBranch targetBranch mergeCommitSha diffHeadSha squash
   author { username } assignees { nodes { username } } project { fullPath path }`;
 
 /**
@@ -127,7 +127,8 @@ export function readMergeRequest(node, environment, username) {
     release,
     checks: [],
     site: Site.GITLAB,
-    sha: node.mergeCommitSha ?? node.diffHeadSha ?? null,
+    // The commit the merge landed as. GraphQL does not name a squash commit, which the REST API is asked for later
+    sha: node.mergeCommitSha ?? (node.squash ? null : node.diffHeadSha) ?? null,
     mine: assignees.some((/** @type {string} */ assignee) => assignee.toLowerCase() === wanted)
       || (release && committed),
   };
@@ -185,16 +186,16 @@ export function readGroups(answer) {
 }
 
 /**
- * GitLab's query for the pipeline each merge started on its branch, the jobs of every pipeline of its commit, and the
- * length of the branch's last passed pipelines
+ * GitLab's query for the pipeline each merge started on its branch, which ran on the commit it landed as, with its
+ * jobs, and the length of the branch's last passed pipelines. The merge request's own pipelines are left out
  * @param {Deploy[]} deploys
  */
 export function gitlabPipelinesQuery(deploys) {
   const parts = deploys.map((deploy, nth) => `${ALIAS.DEPLOY}${nth}:`
     + ` project(fullPath: ${JSON.stringify(deploy.nameWithOwner)}) {`
-    + (deploy.sha ? ` pipeline(sha: ${JSON.stringify(deploy.sha)}) { id status path startedAt createdAt }`
-      + ` all: pipelines(sha: ${JSON.stringify(deploy.sha)}, first: ${COMMIT_PIPELINES})`
-      + " { nodes { jobs { nodes { id status expandedEnvironmentName } } } }" : "")
+    + (deploy.sha ? ` branch: pipelines(ref: ${JSON.stringify(deploy.base)}, sha: ${JSON.stringify(deploy.sha)},`
+      + ` source: "${PUSH}", first: 1)`
+      + " { nodes { id status path startedAt createdAt jobs { nodes { id status expandedEnvironmentName } } } }" : "")
     + ` recent: pipelines(ref: ${JSON.stringify(deploy.base)}, status: SUCCESS, first: ${LEARNED_PIPELINES})`
     + " { nodes { duration } } }");
   return `{ ${parts.join("\n")} }`;
@@ -209,16 +210,16 @@ export function gitlabWorkflow(deploy) {
 }
 
 /**
- * The job that deploys a merge to its environment, among the jobs of its commit's pipelines: the job whose GitLab
- * environment has the environment's name. It is the one that deployed, else one deploying, else one waiting to be
- * played. Null when no job deploys to the environment
- * @param {any} project
+ * The job that deploys a merge to its environment, among its pipeline's jobs: the job whose GitLab environment has the
+ * environment's name. It is the one that deployed, else one deploying, else one waiting to be played. Null when no job
+ * deploys to the environment
+ * @param {any} run the merge's pipeline
  * @param {Deploy} deploy
  * @return {DeployJob | null}
  */
-function deployJob(project, deploy) {
+function deployJob(run, deploy) {
   /** @type {DeployJob[]} */
-  const jobs = (project?.all?.nodes ?? []).flatMap((/** @type {any} */ run) => run?.jobs?.nodes ?? [])
+  const jobs = (run?.jobs?.nodes ?? [])
     .filter((/** @type {any} */ job) => job?.expandedEnvironmentName === deploy.environment)
     .map((/** @type {any} */ job) => ({ id: String(job.id), run: JOB_RUNS[job.status] ?? Run.MERGED,
       playable: job.status === MANUAL }));
@@ -236,12 +237,20 @@ function deployJob(project, deploy) {
  */
 export function readGitlabPipeline(answer, nth, deploy) {
   const project = answer?.data?.[`${ALIAS.DEPLOY}${nth}`];
-  const run = project?.pipeline;
+  const run = project?.branch?.nodes?.[0];
   const url = run?.path ? `${gitlabOrigin(deploy.url)}${run.path}` : null;
   const checks = run ? [{ name: PIPELINE, run: PIPELINE_RUNS[run.status] ?? Run.RUNNING, url, detailsUrl: url,
     startedAt: run.startedAt ?? run.createdAt ?? null, workflow: gitlabWorkflow(deploy), runId: run.id ?? null }] : [];
   const seconds = median((project?.recent?.nodes ?? []).map((/** @type {any} */ passed) => passed.duration));
-  return { checks, job: deployJob(project, deploy), durationMs: seconds ? seconds * 1000 : null };
+  return { checks, job: deployJob(run, deploy), durationMs: seconds ? seconds * 1000 : null };
+}
+
+/**
+ * The REST path of a merge request, whose answer names the commit it was squashed into
+ * @param {Deploy} deploy
+ */
+export function mergeRequestPath(deploy) {
+  return `projects/${encodeURIComponent(deploy.nameWithOwner)}/merge_requests/${deploy.number}`;
 }
 
 /**
