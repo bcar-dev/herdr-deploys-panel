@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { recorded, reset, setShared, shared, stub } from "herdr";
-import { DURATION_TTL_MS, MINE_TTL_MS, OWNERS_TTL_MS } from "../mods/deploys/config.js";
+import { DURATION_TTL_MS, MERGED_TTL_MS, OWNERS_TTL_MS } from "../mods/deploys/config.js";
 import { MissingTool } from "../mods/deploys/cli.js";
 import { Run, Site } from "../mods/deploys/lib/model.js";
 import { readSettings } from "../mods/deploys/lib/settings.js";
@@ -10,8 +10,8 @@ import {
 } from "../mods/deploys/sources.js";
 import { clock } from "./fixtures/context.js";
 import {
-  MERGE_URL, MINUTE, NOW, PIPELINE_URL, STAGING, ago, check, checkRunNode, githubDeploy, gitlabDeploy,
-  gitlabMergesAnswer, mergeRequestNode, pullNode, searchAnswer, statusNode,
+  MERGE_URL, MINUTE, NOW, PIPELINE_ID, PIPELINE_URL, STAGING, ago, check, checkRunNode, githubDeploy, gitlabDeploy,
+  gitlabMergesAnswer, mergeRequestNode, pipelinesAnswer, pullNode, searchAnswer, statusNode,
 } from "./fixtures/merges.js";
 import { Question, asked, failed, json, shell } from "./fixtures/shell.js";
 import { StoreKey } from "./fixtures/store.js";
@@ -100,7 +100,7 @@ test("a release is yours when it carries your commit, asked once and kept for tw
   await readGithub(settingsWith(), SINCE);
   assert.equal(asked(recorded, Question.COMMITS), 1);
   assert.deepEqual(Object.keys(/** @type {any} */ (shared(StoreKey.MINE))), [RELEASE_URL, `${RELEASE_URL}1`]);
-  clock.advance(MINE_TTL_MS);
+  clock.advance(MERGED_TTL_MS);
   await readGithub(settingsWith(), SINCE);
   assert.equal(asked(recorded, Question.COMMITS), 2);
 });
@@ -147,9 +147,8 @@ test("GitLab's merges come with the pipeline each started and how long their bra
   stub.exec = shell({
     [Question.GROUPS]: json({ data: { currentUser: { groups: { nodes: [{ fullPath: "example" }] } } } }),
     [Question.GITLAB_MERGES]: json(gitlabMergesAnswer([[mergeRequestNode()], []])),
-    [Question.PIPELINES]: json({ data: { d0: { branch: { nodes: [{ id: "gid://gitlab/Ci::Pipeline/77",
-      status: "FAILED", path: "/example/rewards/-/pipelines/77", startedAt: ago(5) }] },
-    recent: { nodes: [{ duration: 420 }] } } } }),
+    [Question.PIPELINES]: json(pipelinesAnswer({ id: PIPELINE_ID, status: "FAILED",
+      path: "/example/rewards/-/pipelines/77", startedAt: ago(5) }, [420])),
   });
   const gitlab = { host: "", groups: [] };
   const { deploys, login } = await readGitlab(settingsWith(), gitlab, SINCE);
@@ -176,7 +175,7 @@ test("GitLab's groups come from the settings, and none are asked without a relea
 
 test("a GitLab pipeline whose branch has no passed one learns no length", async () => {
   stub.exec = shell({ [Question.GITLAB_MERGES]: json(gitlabMergesAnswer([[mergeRequestNode()]])),
-    [Question.PIPELINES]: json({ data: { d0: { branch: { nodes: [] }, recent: { nodes: [] } } } }) });
+    [Question.PIPELINES]: json(pipelinesAnswer(null)) });
   const { deploys } = await readGitlab(settingsWith({ environments: [STAGING] }), { host: "", groups: [] }, SINCE);
   assert.deepEqual(deploys[0].checks, []);
   assert.deepEqual(learnedLengths(), {});
@@ -197,29 +196,37 @@ test("GitLab's pipelines are asked for eight merges at a time, and each merge ge
   assert.deepEqual(deploys.map((deploy) => deploy.job?.run), Array(9).fill(Run.MERGED));
 });
 
-test("a squashed merge request's pipeline is that of its squash commit, which is asked for once", async () => {
-  const squashed = mergeRequestNode({ mergeCommitSha: null, squash: true });
-  const unsquashed = mergeRequestNode({ iid: "541", webUrl: `${MERGE_URL}1`, mergeCommitSha: null, squash: true });
-  stub.exec = shell({ [Question.GITLAB_MERGES]: json(gitlabMergesAnswer([[squashed, unsquashed]])),
-    [Question.MERGE_REQUEST]: (/** @type {string[]} */ args) => (args[1].endsWith("/540")
-      ? json({ squash_commit_sha: "fed789" }) : json({})),
+test("a squashed merge request's pipeline is that of its squash commit, asked once per project", async () => {
+  const squashed = mergeRequestNode({ mergeCommitSha: null, squashOnMerge: true });
+  const unsquashed = mergeRequestNode({ iid: "541", webUrl: `${MERGE_URL}1`, mergeCommitSha: null,
+    squashOnMerge: true });
+  const elsewhere = mergeRequestNode({ iid: "77", webUrl: "https://gitlab.com/example/loyalty/-/merge_requests/77",
+    mergeCommitSha: null, squashOnMerge: true, project: { fullPath: "example/loyalty", path: "loyalty" } });
+  const rewards = [{ iid: 540, squash_commit_sha: "fed789", sha: "def456" },
+    { iid: 541, squash_commit_sha: null, sha: "def456" }];
+  stub.exec = shell({ [Question.GITLAB_MERGES]: json(gitlabMergesAnswer([[squashed, unsquashed, elsewhere]])),
+    [Question.MERGE_REQUEST]: (/** @type {string[]} */ args) => json(args[1].includes("rewards") ? rewards : []),
     [Question.PIPELINES]: json({ data: {} }) });
   const settings = settingsWith({ environments: [STAGING] });
   const gitlab = { host: "", groups: [] };
   const { deploys } = await readGitlab(settings, gitlab, SINCE);
-  assert.deepEqual(deploys.map((deploy) => deploy.sha), ["fed789", null], "a request REST names no commit of has none");
+  assert.deepEqual(deploys.map((deploy) => deploy.sha), ["fed789", "def456", null],
+    "one the project's setting changed since, which was not squashed, landed as its head");
   assert.deepEqual(recorded.executed.filter(([, args]) => args[1].startsWith("projects/")).map(([, args]) => args[1]),
-    ["projects/example%2Frewards/merge_requests/540", "projects/example%2Frewards/merge_requests/541"]);
+    ["projects/example%2Frewards/merge_requests?iids[]=540&iids[]=541&per_page=100",
+      "projects/example%2Floyalty/merge_requests?iids[]=77&per_page=100"]);
   assert.match(recorded.executed.at(-1)?.[1][3] ?? "", /branch: pipelines\(ref: "dev", sha: "fed789"/);
   await readGitlab(settings, gitlab, SINCE);
-  assert.equal(asked(recorded, Question.MERGE_REQUEST), 2, "each is asked once");
-  clock.advance(MINE_TTL_MS);
+  assert.equal(asked(recorded, Question.MERGE_REQUEST), 3, "each is asked once, unless its answer left it out");
+  assert.match(recorded.executed.filter(([, args]) => args[1].startsWith("projects/")).at(-1)?.[1][1] ?? "",
+    /loyalty\/merge_requests\?iids\[\]=77&/);
+  clock.advance(MERGED_TTL_MS);
   stub.exec = shell({ [Question.GITLAB_MERGES]: json(gitlabMergesAnswer([[squashed]])),
     [Question.MERGE_REQUEST]: failed("HTTP 502"), [Question.PIPELINES]: json({ data: {} }) });
   const { deploys: [unread] } = await readGitlab(settings, gitlab, SINCE);
   await readGitlab(settings, gitlab, SINCE);
   assert.equal(unread.sha, null);
-  assert.equal(asked(recorded, Question.MERGE_REQUEST), 4, "a failed question is asked again on the next read");
+  assert.equal(asked(recorded, Question.MERGE_REQUEST), 5, "a failed question is asked again on the next read");
 });
 
 test("a deploy job is played on the settings' GitLab, and GitLab's refusal is an error", async () => {

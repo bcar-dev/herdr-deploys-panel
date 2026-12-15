@@ -9,7 +9,7 @@ import {
 } from "../mods/deploys/store.js";
 import { clock } from "./fixtures/context.js";
 import {
-  MINUTE, NOW, WORKFLOW, check, checkRunNode, githubDeploy, gitlabDeploy, gitlabMergesAnswer, mergeRequestNode,
+  MINUTE, NOW, WORKFLOW, ago, check, checkRunNode, githubDeploy, gitlabDeploy, gitlabMergesAnswer, mergeRequestNode,
   pullNode, searchAnswer,
 } from "./fixtures/merges.js";
 import { Question, asked, failed, json, shell } from "./fixtures/shell.js";
@@ -65,7 +65,7 @@ test("a refresh waits while another copy of the mod reads, until that read has s
   assert.equal(reads(), 1);
 });
 
-test("merges are read again after a minute, or after 15 s while a pipeline or deploy job runs or a merge has none yet",
+test("merges are read again after a minute, or after 15 s while a pipeline or deploy job runs or one is starting",
   async () => {
     sites();
     storeRead([githubDeploy()]);
@@ -76,8 +76,8 @@ test("merges are read again after a minute, or after 15 s while a pipeline or de
     await refresh(SETTINGS);
     assert.equal(reads(), 1);
     const deploying = githubDeploy({ job: { id: "gid://gitlab/Ci::Build/5", run: Run.RUNNING, playable: false } });
-    for (const deploy of [githubDeploy({ checks: [check({ run: Run.RUNNING })] }), githubDeploy({ checks: [] }),
-      deploying]) {
+    const starting = githubDeploy({ checks: [], mergedAt: ago(1) });
+    for (const deploy of [githubDeploy({ checks: [check({ run: Run.RUNNING })] }), starting, deploying]) {
       storeRead([deploy], { fetchedAt: Date.now() });
       clock.advance(FAST_REFRESH_MS - 1);
       await refresh(SETTINGS);
@@ -85,6 +85,10 @@ test("merges are read again after a minute, or after 15 s while a pipeline or de
       await refresh(SETTINGS);
     }
     assert.equal(reads(), 4);
+    storeRead([githubDeploy({ checks: [] })], { fetchedAt: Date.now() });
+    clock.advance(FAST_REFRESH_MS);
+    await refresh(SETTINGS);
+    assert.equal(reads(), 4, "a merge older than 5 minutes with no pipeline has none, and waits for the minute");
   });
 
 test("a reload asked for reads at once, and a hidden window reads nothing until then", async () => {

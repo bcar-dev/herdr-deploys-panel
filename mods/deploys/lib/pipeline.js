@@ -30,6 +30,15 @@ function timeLeft(running, durations, now) {
 }
 
 /**
+ * Whether a merge has no pipeline yet but merged a moment ago, so it may still start one
+ * @param {Deploy} deploy
+ * @param {number} now
+ */
+export function isStarting(deploy, now) {
+  return !deploy.checks.length && now - Date.parse(deploy.mergedAt) < STARTING_MS;
+}
+
+/**
  * The post-merge pipeline in one state. Running has the time left when it is known, and failed has the run that broke.
  * Passed, merged, pending and none are the others. Merged is a pipeline that ended well while its deploy job has not
  * run, and pending a merge of a moment ago with no run yet
@@ -41,8 +50,7 @@ function timeLeft(running, durations, now) {
 export function pipeline(deploy, durations, now) {
   const { checks } = deploy;
   if (!checks.length) {
-    const fresh = now - Date.parse(deploy.mergedAt) < STARTING_MS;
-    return { run: fresh ? Run.PENDING : Run.NONE, url: null, left: null, names: [] };
+    return { run: isStarting(deploy, now) ? Run.PENDING : Run.NONE, url: null, left: null, names: [] };
   }
   const failed = withRun(checks, Run.FAILED);
   if (failed.length) {

@@ -2,14 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   GROUPS_QUERY, PIPELINES_PER_QUERY, failedJobsQuery, gitlabMergesQuery, gitlabPipelinesQuery, gitlabWorkflow,
-  mergeRequestPath, playError, playJobMutation, readFailedJobs, readGitlabMerges, readGitlabPipeline, readGroups,
-  readMergeRequest,
+  mergeRequestsPath, playError, playJobMutation, readFailedJobs, readGitlabMerges, readGitlabPipeline, readGroups,
+  readLandedCommits, readMergeRequest,
 } from "../../mods/deploys/lib/gitlab.js";
 import { reference } from "../../mods/deploys/lib/links.js";
 import { Run, Site } from "../../mods/deploys/lib/model.js";
 import { pipeline } from "../../mods/deploys/lib/pipeline.js";
 import {
-  NOW, PRODUCTION, STAGING, ago, gitlabDeploy, gitlabMergesAnswer, mergeRequestNode,
+  NOW, PRODUCTION, STAGING, ago, gitlabDeploy, gitlabMergesAnswer, mergeRequestNode, pipelinesAnswer,
 } from "../fixtures/merges.js";
 
 const ENVIRONMENTS = [STAGING, PRODUCTION];
@@ -26,16 +26,6 @@ function releaseNode(authors, overrides = {}) {
     assignees: { nodes: [] },
     commitsWithoutMergeCommits: { nodes: authors.map((username) => ({ author: { username } })) },
     ...overrides });
-}
-
-/**
- * A pipelines answer for the first merge
- * @param {Record<string, unknown> | null} run
- * @param {number[]} [durations] the branch's last passed pipelines, in seconds
- */
-function pipelinesAnswer(run, durations = []) {
-  return { data: { d0: { branch: { nodes: run ? [run] : [] },
-    recent: { nodes: durations.map((duration) => ({ duration })) } } } };
 }
 
 test("GitLab is asked for your assigned merges from any branch per environment, and for your groups' releases", () => {
@@ -171,13 +161,28 @@ test("a merge's deploy job is its pipeline's job for its environment: one that d
   assert.equal(readGitlabPipeline(pipelinesAnswer({ status: "SUCCESS" }), 0, gitlabDeploy()).job, null);
 });
 
-test("a squashed merge request's commit is left to the REST API, which names it", () => {
-  const squashed = readMergeRequest(mergeRequestNode({ mergeCommitSha: null, squash: true }), STAGING, "sofia");
-  assert.equal(squashed.sha, null);
-  const merged = readMergeRequest(mergeRequestNode({ squash: true }), STAGING, "sofia");
-  assert.equal(merged.sha, "abc123", "a merge commit is the commit, squashed or not");
-  assert.equal(mergeRequestPath(gitlabDeploy({ nameWithOwner: "example/back end" })),
-    "projects/example%2Fback%20end/merge_requests/540");
+test("a merge request squashed on merge leaves its commit to the REST API, which names the commit it landed as", () => {
+  assert.match(gitlabMergesQuery([STAGING], [], SINCE), /diffHeadSha\s+squashOnMerge /);
+  /** @param {Record<string, unknown>} overrides */
+  const shaOf = (overrides) => readMergeRequest(mergeRequestNode(overrides), STAGING, "sofia").sha;
+  assert.equal(shaOf({ mergeCommitSha: null, squashOnMerge: true }), null);
+  assert.equal(shaOf({ squashOnMerge: true }), "abc123", "a merge commit is the commit, squashed or not");
+  assert.equal(shaOf({ mergeCommitSha: null, squash: true }), "def456",
+    "a request that asked to be squashed in a project that never squashes landed as its head");
+});
+
+test("a project's merge requests are listed by their numbers, and each names the commit it landed as", () => {
+  assert.equal(mergeRequestsPath("example/back end", [540, 541]),
+    "projects/example%2Fback%20end/merge_requests?iids[]=540&iids[]=541&per_page=100");
+  const landed = readLandedCommits([
+    { iid: 540, merge_commit_sha: "abc123", squash_commit_sha: "fed789", sha: "def456" },
+    { iid: 541, merge_commit_sha: null, squash_commit_sha: "fed789", sha: "def456" },
+    { iid: 542, merge_commit_sha: null, squash_commit_sha: null, sha: "def456" },
+    { iid: 543 },
+  ]);
+  assert.deepEqual([...landed], [[540, "abc123"], [541, "fed789"], [542, "def456"], [543, null]],
+    "the merge commit, else the squash commit, else the head a fast-forward merge lands as");
+  assert.equal(readLandedCommits(null).size, 0, "a failed question lists none");
 });
 
 test("a deploy job is played by its id, and GitLab's error says why it did not play", () => {

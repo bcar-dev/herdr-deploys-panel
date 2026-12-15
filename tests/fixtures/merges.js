@@ -134,3 +134,13 @@ export function gitlabMergesAnswer(assigned, released = [], username = "sofia") 
   const nodes = Object.fromEntries(assigned.map((list, nth) => [`a${nth}`, { nodes: list }]));
   return { data: { currentUser: { username, ...nodes }, g1_0: { mergeRequests: { nodes: released } } } };
 }
+
+/**
+ * GitLab's answer to the pipelines' question for the first merge
+ * @param {Record<string, unknown> | null} run the pipeline its push to its branch started
+ * @param {number[]} [durations] the branch's last passed pipelines, in seconds
+ */
+export function pipelinesAnswer(run, durations = []) {
+  return { data: { d0: { branch: { nodes: run ? [run] : [] },
+    recent: { nodes: durations.map((duration) => ({ duration })) } } } };
+}

@@ -34,7 +34,7 @@ export function icon(name) {
 }
 
 export const REFRESH_MS = 60_000;
-/** How often the list is read while a post-merge pipeline runs, or a merge has none yet */
+/** How often the list is read while a post-merge pipeline runs, or one is starting for a merge of a moment ago */
 export const FAST_REFRESH_MS = 15_000;
 export const TICK_MS = 5_000;
 export const GH_TIMEOUT_MS = 30_000;
@@ -43,10 +43,10 @@ export const CLONE_TIMEOUT_MS = 600_000;
 export const DURATION_TTL_MS = 30 * 60_000;
 export const OWNERS_TTL_MS = 24 * 60 * 60_000;
 /**
- * How long what a merged request never changes is kept: whether your commit is in it, and the commit it was squashed
- * into. It is longer than the longest window anyone sets
+ * How long what never changes about a merged request is kept, such as whether your commit is in it. It is longer than
+ * the longest window anyone sets
  */
-export const MINE_TTL_MS = 2 * 24 * 60 * 60_000;
+export const MERGED_TTL_MS = 2 * 24 * 60 * 60_000;
 
 export const Text = Object.freeze({ CAPTION: 11, SMALL: 12, BAR: 12.5, BODY: 13 });
 export const Space = Object.freeze({ XXS: 2, XS: 4, S: 6, M: 8, L: 12, XL: 16 });

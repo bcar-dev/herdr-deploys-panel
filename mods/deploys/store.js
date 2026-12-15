@@ -1,7 +1,7 @@
 import { setShared, shared, window } from "herdr";
 import { FAST_REFRESH_MS, GH_TIMEOUT_MS, REFRESH_MS } from "./config.js";
 import { Ask, Run, Site } from "./lib/model.js";
-import { lengthsOn } from "./lib/pipeline.js";
+import { isStarting, lengthsOn } from "./lib/pipeline.js";
 import { learnedLengths, readGithub, readGitlab, settle } from "./sources.js";
 
 /**
@@ -41,14 +41,16 @@ export function isFetching() {
 }
 
 /**
- * Whether the merges are due for a read. They are read sooner while a pipeline runs or a merge has none yet
+ * Whether the merges are due for a read. They are read sooner while a pipeline runs or one is starting: a merge older
+ * than that with no pipeline has none, and waits for the usual read
  * @param {DeployData | null} current
  */
 function isDue(current) {
   if (!current) return true;
-  const running = current.deploys.some((deploy) => !deploy.checks.length || deploy.job?.run === Run.RUNNING
+  const now = Date.now();
+  const running = current.deploys.some((deploy) => isStarting(deploy, now) || deploy.job?.run === Run.RUNNING
     || deploy.checks.some((check) => check.run === Run.RUNNING));
-  return Date.now() - current.fetchedAt >= (running ? FAST_REFRESH_MS : REFRESH_MS);
+  return now - current.fetchedAt >= (running ? FAST_REFRESH_MS : REFRESH_MS);
 }
 
 /**

@@ -75,10 +75,10 @@ pipeline run" dimmed; "Copy live logs link".
 
 ## How it behaves
 
-- **Reading.** The rocket's block reads both sites when it starts, then checks every 5 s whether a read is due: a
-  minute after the last one, or 15 s while a pipeline runs or a merge has none yet. It reads nothing while the window
-  is hidden, and nothing while another copy of the mod is reading. A deploy stays listed for `window_minutes`, 60 by
-  default, after its merge.
+- **Reading.** The rocket's block reads both sites when it starts, then checks every 5 s whether a read is due: a minute
+  after the last one, or 15 s while a pipeline runs or a merge of the last 5 minutes has none yet. It reads nothing
+  while the window is hidden, and nothing while another copy of the mod is reading. A deploy stays listed for
+  `window_minutes`, 60 by default, after its merge.
 - **Whose merges.** On GitHub, the pull requests merged into each environment's branch in your account and your
   organizations, from any branch, where you are an assignee; a merge into `main` from another branch than `dev`, such
   as a hotfix or a repository with no `dev`, is a plain merge into production. A release, a merge from `dev` into
@@ -87,15 +87,15 @@ pipeline run" dimmed; "Copy live logs link".
   your top-level groups with a commit of yours. A merge that answers two searches is listed once.
 - **The pipeline.** On GitHub, the checks of the merge commit: failed when one failed, running while one runs, else
   passed; a cancelled or skipped check counts as passed. On GitLab, the pipeline the merge started on its branch: the
-  last one a push to that branch started on the commit the merge landed as, which is the merge commit, else for a
-  squashed merge request the squash commit, else its head. GraphQL does not name a squash commit, so the REST API is
-  asked for it once per merge. The merge request's own pipelines never count. A pipeline that waits on a manual job
-  counts as passed. Its deploy job is the job of that pipeline whose GitLab environment has the environment's name: one
-  that succeeded, else one running, else one waiting to be played. A passed pipeline is merged until that job
-  succeeds, and deploying while it runs; with no such job, it is deployed. The pipelines are asked for 8 merges at a
-  time, under GitLab's complexity limit. "4m left" is the longest
-  time left among the running checks: the median length of the workflow's last 5 passed runs on that branch, minus the
-  time since the check started.
+  last one a push to that branch started on the commit the merge landed as, which is the merge commit, else for a merge
+  request squashed on merge the squash commit, else its head. GraphQL does not name a squash commit, so the REST API is
+  asked for it once per merge, a project's merges in one question. The merge request's own pipelines never count. A
+  pipeline that waits on a manual job counts as passed. Its deploy job is the job of that pipeline whose GitLab
+  environment has the environment's name: one that succeeded, else one running, else one waiting to be played. A passed
+  pipeline is merged until that job succeeds, and deploying while it runs; with no such job, it is deployed. The
+  pipelines are asked for 8 merges at a time, under GitLab's complexity limit. "4m left" is the longest time left among
+  the running checks: the median length of the workflow's last 5 passed runs on that branch, minus the time since the
+  check started.
 - **A click on a row** opens Datadog's live tail for `env:<environment> service:<repository>-*`, streaming, its first
   page reaching 15 minutes back. A click on "Failed" asks for an agent instead and does not open the logs. In a popup,
   both close the popup.
@@ -185,7 +185,10 @@ gitlab.com or the GitLab host the props name, and the clones' remotes.
 - GitLab, `glab api graphql [--hostname <host>] -f query=<query>`: per environment `assignedMergeRequests(state: merged,
   targetBranches, mergedAfter, first: 30)`, and for a release `group(fullPath).mergeRequests(..., sourceBranches,
   includeSubgroups: true, first: 30)` with `commitsWithoutMergeCommits(first: 100)` in each of your top-level groups
-  (`currentUser { groups(first: 100) }`). Then per merge `project(fullPath) { pipeline(sha) recent: pipelines(ref,
+  (`currentUser { groups(first: 100) }`). A merge request squashed on merge with no merge commit is asked once for its
+  `squash_commit_sha`, else its `sha`, with one `glab api
+  projects/<project>/merge_requests?iids[]=<iid>&...&per_page=100` per project. Then per merge `project(fullPath) {
+  branch: pipelines(ref, sha, source: "push", first: 1) { jobs { expandedEnvironmentName } } recent: pipelines(ref,
   status: SUCCESS, first: 5) { duration } }`, and for an agent `pipeline(id) { jobs(statuses: [FAILED]) }`, leaving out
   the jobs allowed to fail.
 - The checkout: `git -C <folder> rev-parse --show-toplevel`, `remote get-url origin` and `.gitmodules` in your
@@ -225,7 +228,10 @@ git-pull-request, link, refresh-cw, scroll-text, triangle-alert and workflow. Th
   show GitHub's hint: "Install the GitHub CLI (gh), then run gh auth login". A site that fails keeps its last merges.
 - **A merge has no pipeline for a moment after it merges.** Show "Starting" for 5 minutes, `STARTING_MS = 5 * 60_000`,
   and read every 15 s meanwhile, or the row says "No pipeline" while it is about to deploy.
-- **GitLab's merge commit can be missing** (a fast-forward merge); ask for the pipeline of `diffHeadSha` then.
+- **GitLab's merge commit can be missing** (a fast-forward merge); ask for the pipeline of `diffHeadSha` then, or of
+  the squash commit when `squashOnMerge` is true. Not `squash`: that is what the merge request asked for, and the
+  project's squash setting overrides it. REST's `squash_commit_sha` is null when it was not squashed after all: use its
+  `sha`, the head, then.
 - **Learn a length per workflow and branch,** keyed `<workflow>@<branch>`, and GitLab's under `gitlab:<project>`, or
   staging's length predicts production's. A workflow whose runs cannot be read is learned as 0 and not asked again
   until the length is stale.

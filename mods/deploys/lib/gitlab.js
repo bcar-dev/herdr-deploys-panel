@@ -11,6 +11,8 @@ const LEARNED_PIPELINES = 5;
  * it its pipeline's jobs
  */
 export const PIPELINES_PER_QUERY = 8;
+/** The most merge requests one page of GitLab's REST API lists */
+const REST_PAGE = 100;
 const ALIAS = Object.freeze({ ASSIGNED: "a", GROUP: "g", DEPLOY: "d" });
 /** A GitLab pipeline stands for every job of a merge, under this name */
 const PIPELINE = "pipeline";
@@ -19,8 +21,8 @@ const PUSH = "push";
 /** The prefix of the workflow ids GitLab's pipeline lengths are learned under, so they never mix with GitHub's */
 export const GITLAB_WORKFLOW = "gitlab:";
 
-const MERGE_REQUEST_FIELDS = `iid title webUrl mergedAt sourceBranch targetBranch mergeCommitSha diffHeadSha squash
-  author { username } assignees { nodes { username } } project { fullPath path }`;
+const MERGE_REQUEST_FIELDS = `iid title webUrl mergedAt sourceBranch targetBranch mergeCommitSha diffHeadSha
+  squashOnMerge author { username } assignees { nodes { username } } project { fullPath path }`;
 
 /**
  * GitLab's pipeline states as runs. A cancelled or skipped pipeline left nothing broken, and one that waits on a manual
@@ -127,8 +129,9 @@ export function readMergeRequest(node, environment, username) {
     release,
     checks: [],
     site: Site.GITLAB,
-    // The commit the merge landed as. GraphQL does not name a squash commit, which the REST API is asked for later
-    sha: node.mergeCommitSha ?? (node.squash ? null : node.diffHeadSha) ?? null,
+    // The commit the merge landed as. GraphQL does not name a squash commit: readLandedCommits reads it from REST.
+    // `squash` is what the request asked for, which the project's setting overrides; `squashOnMerge` is what it does
+    sha: node.mergeCommitSha ?? (node.squashOnMerge ? null : node.diffHeadSha) ?? null,
     mine: assignees.some((/** @type {string} */ assignee) => assignee.toLowerCase() === wanted)
       || (release && committed),
   };
@@ -246,11 +249,25 @@ export function readGitlabPipeline(answer, nth, deploy) {
 }
 
 /**
- * The REST path of a merge request, whose answer names the commit it was squashed into
- * @param {Deploy} deploy
+ * The REST path that lists some of a project's merge requests, by their numbers. Its answer names the commit each
+ * landed as, and holds GitLab's largest page
+ * @param {string} project the project's full path
+ * @param {number[]} numbers
  */
-export function mergeRequestPath(deploy) {
-  return `projects/${encodeURIComponent(deploy.nameWithOwner)}/merge_requests/${deploy.number}`;
+export function mergeRequestsPath(project, numbers) {
+  const iids = numbers.map((number) => `iids[]=${number}`).join("&");
+  return `projects/${encodeURIComponent(project)}/merge_requests?${iids}&per_page=${REST_PAGE}`;
+}
+
+/**
+ * The commit each merge request of a REST list landed as, by its number: its merge commit, else the commit it was
+ * squashed into, else its head, which a fast-forward merge lands as. A failed question lists none
+ * @param {any} answer
+ * @return {Map<number, string | null>}
+ */
+export function readLandedCommits(answer) {
+  return new Map((Array.isArray(answer) ? answer : []).map((request) => [Number(request.iid),
+    request.merge_commit_sha ?? request.squash_commit_sha ?? request.sha ?? null]));
 }
 
 /**

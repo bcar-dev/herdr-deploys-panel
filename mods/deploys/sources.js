@@ -1,5 +1,5 @@
 import { setShared, shared } from "herdr";
-import { DURATION_TTL_MS, MINE_TTL_MS, OWNERS_TTL_MS } from "./config.js";
+import { DURATION_TTL_MS, MERGED_TTL_MS, OWNERS_TTL_MS } from "./config.js";
 import { MissingTool, githubApi, githubGraphql, gitlabApi, gitlabGraphql, orNull } from "./cli.js";
 import { median } from "./lib/format.js";
 import {
@@ -8,7 +8,8 @@ import {
 } from "./lib/github.js";
 import {
   GROUPS_QUERY, PIPELINES_PER_QUERY, failedJobsQuery, gitlabMergesQuery, gitlabPipelinesQuery, gitlabWorkflow,
-  mergeRequestPath, playError, playJobMutation, readFailedJobs, readGitlabMerges, readGitlabPipeline, readGroups,
+  mergeRequestsPath, playError, playJobMutation, readFailedJobs, readGitlabMerges, readGitlabPipeline, readGroups,
+  readLandedCommits,
 } from "./lib/gitlab.js";
 import { gitlabOrigin } from "./lib/links.js";
 import { Run, siteOf } from "./lib/model.js";
@@ -56,13 +57,15 @@ async function owners(settings) {
 }
 
 /**
- * The verdicts kept on whether a release carries a commit of yours, by the release's page
+ * What is kept under a key about merged requests, by their page, leaving out what was learned too long ago
+ * @template {{ at: number }} T
+ * @param {string} key
  * @param {number} now
- * @return {Record<string, { mine: boolean, at: number }>}
+ * @return {Record<string, T>}
  */
-function knownReleases(now) {
-  const kept = /** @type {Record<string, { mine: boolean, at: number }>} */ (shared(Key.MINE) ?? {});
-  return Object.fromEntries(Object.entries(kept).filter(([, entry]) => now - entry.at < MINE_TTL_MS));
+function keptAboutMerges(key, now) {
+  const kept = /** @type {Record<string, T>} */ (shared(key) ?? {});
+  return Object.fromEntries(Object.entries(kept).filter(([, entry]) => now - entry.at < MERGED_TTL_MS));
 }
 
 /**
@@ -73,15 +76,16 @@ function knownReleases(now) {
  */
 async function mine(deploys, login) {
   const now = Date.now();
-  const known = knownReleases(now);
+  /** @type {Record<string, { mine: boolean, at: number }>} */
+  const known = keptAboutMerges(Key.MINE, now);
   const unknown = deploys.filter((deploy) => deploy.release && !isAssignee(deploy, login) && !(deploy.url in known));
   if (unknown.length) {
     const answer = await orNull(githubGraphql(commitsQuery(unknown)));
     unknown.forEach((deploy, nth) => {
       if (answer) known[deploy.url] = { mine: hasCommitBy(answer, nth, login), at: now };
     });
+    setShared(Key.MINE, known);
   }
-  setShared(Key.MINE, known);
   return deploys.filter((deploy) => isAssignee(deploy, login) || (deploy.release && known[deploy.url]?.mine));
 }
 
@@ -178,21 +182,29 @@ async function readGitlabPipelines(deploys, gitlab) {
 }
 
 /**
- * Sets the commit each squashed merge landed as, which only GitLab's REST API names. A merged request's commit never
- * changes, so each is asked once. A failed question is asked again on the next refresh
+ * Sets the commit each squashed merge landed as, which only GitLab's REST API names, with one question per project. A
+ * merged request's commit never changes, so each is asked once. A failed question, or a merge request its answer
+ * leaves out, such as one past its page, is asked again on the next refresh
  * @param {Deploy[]} deploys the merges with no commit yet
  * @param {GitlabSettings} gitlab
  */
 async function landSquashes(deploys, gitlab) {
-  if (!deploys.length) return;
   const now = Date.now();
-  const kept = /** @type {Record<string, { sha: string | null, at: number }>} */ (shared(Key.SQUASHES) ?? {});
-  const known = Object.fromEntries(Object.entries(kept).filter(([, entry]) => now - entry.at < MINE_TTL_MS));
-  await Promise.all(deploys.filter((deploy) => !(deploy.url in known)).map(async (deploy) => {
-    const answer = await orNull(gitlabApi(mergeRequestPath(deploy), gitlab));
-    if (answer) known[deploy.url] = { sha: answer.squash_commit_sha ?? null, at: now };
-  }));
-  setShared(Key.SQUASHES, known);
+  /** @type {Record<string, { sha: string | null, at: number }>} */
+  const known = keptAboutMerges(Key.SQUASHES, now);
+  const unknown = deploys.filter((deploy) => !(deploy.url in known));
+  if (unknown.length) {
+    const projects = [...new Set(unknown.map((deploy) => deploy.nameWithOwner))];
+    await Promise.all(projects.map(async (project) => {
+      const merges = unknown.filter((deploy) => deploy.nameWithOwner === project);
+      const path = mergeRequestsPath(project, merges.map((deploy) => deploy.number));
+      const landed = readLandedCommits(await orNull(gitlabApi(path, gitlab)));
+      for (const deploy of merges) {
+        if (landed.has(deploy.number)) known[deploy.url] = { sha: landed.get(deploy.number), at: now };
+      }
+    }));
+    setShared(Key.SQUASHES, known);
+  }
   for (const deploy of deploys) deploy.sha = known[deploy.url]?.sha ?? null;
 }
 
