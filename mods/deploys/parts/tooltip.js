@@ -59,8 +59,27 @@ function linesBox(lines) {
 }
 
 /**
- * The tooltip's card, below its control. It has one line with its keys, or a line for each line of a longer text. The
- * gap above belongs to the card, since the popup pins the card's top to the control's bottom
+ * A card that pops up below its control, around `box`: rounded, bordered, shadowed, with 12 px text in the foreground
+ * color. The gap above belongs to the card, since the popup pins the card's top to the control's bottom
+ * @param {Theme} theme
+ * @param {NativeElement} box
+ * @param {Color} [bg]
+ */
+export function popupCard(theme, box, bg = theme.popover) {
+  return div()
+    .pt(Look.GAP)
+    .child(box
+      .rounded(Look.RADIUS)
+      .bg(bg)
+      .border_1()
+      .border_color(theme.border)
+      .shadow_md()
+      .text_size(Look.TEXT)
+      .text_color(theme.foreground));
+}
+
+/**
+ * The tooltip's card, below its control. It has one line with its keys, or a line for each line of a longer text
  * @param {Theme} theme
  * @param {{ label: string, caps: string[], onBar: boolean }} tip `onBar` is for a top-bar button's tooltip, on the
  *   background's color
@@ -68,16 +87,5 @@ function linesBox(lines) {
 export function tooltip(theme, { label, caps, onBar }) {
   const lines = label.split(LINE_BREAK);
   const box = lines.length === 1 ? lineBox(theme, label, caps) : linesBox(lines);
-  return div()
-    .pt(Look.GAP)
-    .child(box
-      .max_w(Look.MAX_WIDTH)
-      .px(Look.PADDING_X)
-      .rounded(Look.RADIUS)
-      .bg(onBar ? theme.background : theme.popover)
-      .border_1()
-      .border_color(theme.border)
-      .shadow_md()
-      .text_size(Look.TEXT)
-      .text_color(theme.foreground));
+  return popupCard(theme, box.max_w(Look.MAX_WIDTH).px(Look.PADDING_X), onBar ? theme.background : theme.popover);
 }

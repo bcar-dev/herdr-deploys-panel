@@ -7,6 +7,7 @@ export const StoreKey = Object.freeze({
   FETCHING: "deploys/fetching",
   FIXES: "deploys/fixes",
   FIX_SERVED: "deploys/fix-served",
+  WINDOW: "deploys/window",
   WORK: "deploys/busy",
   MINE: "deploys/mine",
   OWNERS: "deploys/owners",

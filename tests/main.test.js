@@ -72,6 +72,17 @@ test("the list opened from the palette, and the panel, take the top-bar button's
     "without a button, the defaults");
 });
 
+test("the window chosen on the panel's slider takes the place of the button's, for its reads and every list", () => {
+  stub.layout = () => ({ id: "root", children: [layoutWith({ window_minutes: 30, block: "deploys-top" })] });
+  setShared(StoreKey.WINDOW, 1440);
+  const popup = start({ overlay: "palette-1" }, { checking: true });
+  assert.ok(texts(popup.view.render(popup.context)).includes("Nothing deployed in the last day"));
+  const panel = start({ part: "panel" }, { checking: true });
+  assert.ok(texts(panel.view.render(panel.context)).includes("Nothing deployed in the last day"));
+  const button = /** @type {DeployButton} */ (partOf({ window_minutes: 30, owners: ["example"] }));
+  assert.deepEqual(button.rawSettings(), { window_minutes: 1440, owners: ["example"] });
+});
+
 test("under herdr-app check, and in any block but the button, the view starts no work", () => {
   for (const [props, checking] of [[{}, true], [{ part: "panel" }, false], [{ overlay: "palette-1" }, false]]) {
     const { view, context } = start(/** @type {Record<string, unknown>} */ (props), { checking: Boolean(checking) });

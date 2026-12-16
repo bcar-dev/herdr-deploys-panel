@@ -4,7 +4,7 @@ import { recorded, reset, stub } from "herdr";
 import { ElementId } from "../../mods/deploys/parts/ids.js";
 import { DeployPanel } from "../../mods/deploys/parts/panel.js";
 import { Phase, RELOAD_MIN_MS } from "../../mods/deploys/parts/reload.js";
-import { data } from "../../mods/deploys/store.js";
+import { data, settingsIn } from "../../mods/deploys/store.js";
 import { clock, fakeContext } from "../fixtures/context.js";
 import { NOW, githubDeploy, pullNode, searchAnswer } from "../fixtures/merges.js";
 import { Question, asked, failed, json, shell } from "../fixtures/shell.js";
@@ -94,6 +94,45 @@ test("R with a modifier, or another key, does nothing", () => {
   }
   fire(drawn, "on_key_down", press("x"), context);
   assert.deepEqual([context.stopped, panel.reloading.phase], [0, Phase.IDLE]);
+});
+
+test("Shift V opens the display options and closes them again, whatever case the key arrives in", () => {
+  const panel = panelOf();
+  fire(panel.render(THEME), "on_key_down", press("V", { shift: true }), context);
+  assert.deepEqual([panel.options.open, context.stopped], [true, 1]);
+  fire(panel.render(THEME), "on_key_down", press("v", { shift: true }), context);
+  assert.deepEqual([panel.options.open, context.stopped], [false, 2]);
+});
+
+test("V alone, or with another modifier than Shift, leaves the display options shut", () => {
+  const panel = panelOf();
+  const drawn = panel.render(THEME);
+  fire(drawn, "on_key_down", press("v"), context);
+  fire(drawn, "on_key_down", { key: "v", keystroke: "v" }, context);
+  for (const modifier of ["control", "alt", "platform"]) {
+    fire(drawn, "on_key_down", press("v", { shift: true, [modifier]: true }), context);
+  }
+  assert.deepEqual([panel.options.open, context.stopped], [false, 0]);
+});
+
+test("a wider window chosen on the slider reads the merges at once, with the reload button's look", async () => {
+  const panel = new DeployPanel({}, context, () => settingsIn(SETTINGS));
+  const slider = /** @type {any} */ (panel.options.slider);
+  slider.$handlers.change(6, context);
+  slider.$handlers.release(6, context);
+  assert.equal(panel.reloading.phase, Phase.BUSY);
+  await context.settle();
+  assert.equal(asked(recorded, Question.MERGES), 1);
+});
+
+test("with the display options open, a render reads the settings once, for the list and the card alike", () => {
+  let reads = 0;
+  const panel = new DeployPanel({}, context, () => { reads += 1; return { ...SETTINGS, window_minutes: 180 }; });
+  panel.options.toggle(context);
+  reads = 0;
+  const drawn = /** @type {any} */ (panel.render(THEME));
+  assert.equal(reads, 1);
+  assert.ok(texts(drawn).includes("3 hours"), "the card says the list's window");
 });
 
 test("a click on the header's reload button reloads, and a read that fails ends on a warning", async () => {

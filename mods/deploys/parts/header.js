@@ -16,7 +16,8 @@ const Tips = Object.freeze({ ERROR: "Last read failed: {error}", RELOAD: "Reload
 const Inset = Object.freeze({ LEFT: 8, RIGHT: 14, HOME: 8 });
 
 /**
- * The panel's header. It has the mod's name, a warning when the last read failed, and the reload button
+ * The panel's header. It has the mod's name, a warning when the last read failed, the display options and the reload
+ * button
  */
 export class Header {
   /** Whether the pointer is on the reload button, which brightens its arrows */
@@ -26,15 +27,20 @@ export class Header {
    * @param {import("./hints.js").Hints} hints the panel's tooltips
    * @param {import("./reload.js").Reloading} reloading
    * @param {(context: Context) => void} reloadNow
+   * @param {import("./options.js").WindowOptions} options
    */
-  constructor(hints, reloading, reloadNow) {
+  constructor(hints, reloading, reloadNow, options) {
     this.hints = hints;
     this.reloading = reloading;
     this.reloadNow = reloadNow;
+    this.options = options;
   }
 
-  /** @param {Theme} theme */
-  render(theme) {
+  /**
+   * @param {Theme} theme
+   * @param {number} windowMinutes the window the list shows, for the display options' card
+   */
+  render(theme, windowMinutes) {
     const current = store.data();
     return h_flex()
       .h(Size.HEADER)
@@ -49,6 +55,7 @@ export class Header {
       .child(div().flex_1())
       .when(Boolean(current?.error && current.deploys.length),
         (element) => element.child(this.errorMark(theme, /** @type {string} */ (current?.error))))
+      .child(this.options.render(theme, windowMinutes))
       .child(this.reloadControl(theme));
   }
 

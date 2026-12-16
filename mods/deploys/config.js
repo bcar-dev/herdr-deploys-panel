@@ -13,6 +13,7 @@ export const Icon = Object.freeze({
   CIRCLE: "circle",
   CIRCLE_DASHED: "circle-dashed",
   CIRCLE_X: "circle-x",
+  DISPLAY: "display",
   GIT_MERGE: "git-merge",
   GIT_PULL_REQUEST: "git-pull-request",
   LINK: "link",

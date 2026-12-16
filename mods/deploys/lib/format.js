@@ -1,5 +1,5 @@
 const SECOND_MS = 1000;
-const MINUTE_MS = 60_000;
+export const MINUTE_MS = 60_000;
 const MINUTES = Object.freeze({ HOUR: 60, DAY: 1440 });
 /** The words a time takes. Each unit has an article for "a day" and "an hour" */
 const Unit = Object.freeze({

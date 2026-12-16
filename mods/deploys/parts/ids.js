@@ -11,6 +11,10 @@ export const ElementId = Object.freeze({
   RELOAD: "deploys-reload",
   /** The rings that breathe around the reload button while a reload runs */
   RELOAD_HALO: "reload-halo",
+  /** The header's display options button, which opens the window's slider */
+  OPTIONS: "deploys-options",
+  /** The card under the display options button, with the window's slider */
+  WINDOW: "deploys-window",
   /** The list of deploys, in the side panel or in a popup */
   LIST: "deploys-list",
   /** The list's scrolling rows */

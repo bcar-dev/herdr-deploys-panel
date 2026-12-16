@@ -36,6 +36,9 @@ second line is the pull request, such as `#12`, or the merge request, such as `!
   grey circle, and shows a green check once the job ran.
 - **R**, while the panel has the keyboard, or the round button reads again now. The button turns accent blue with a
   breathing halo while it reads. Its arrows never turn. It then shows a check, or a warning if the read failed.
+- **Shift V**, while the panel has the keyboard, or the sliders button left of the reload button opens the display
+  options: a slider for the window, from 30 minutes to 24 hours (30m, 1h, 2h, 3h, 6h, 12h, 24h). Every list follows it
+  as it moves, and letting it go on a wider window reads the merges again. Herdr keeps the choice across restarts.
 - **The palette** command "Deploys in the last hour" opens the list as a popup.
 - **A shortcut** can toggle the panel. Bind `deploys.toggle` in `keys.json`, for example
   `"cmd-shift-r": "deploys.toggle"`.
@@ -109,7 +112,7 @@ The settings are the button block's props.
 
 | Prop | Default | What |
 | --- | --- | --- |
-| `window_minutes` | `60` | how long a deploy stays listed |
+| `window_minutes` | `60` | how long a deploy stays listed, until a window is chosen on the panel's slider |
 | `environments` | `[{ "branch": "dev", "name": "staging" }, { "branch": "main", "name": "production", "from": "dev" }]` | which branch deploys where. A merge into the branch counts when it is assigned to you, from any branch. A merge from `from` is a release, which also counts when one of its commits is yours |
 | `owners` | your account and organizations | the GitHub accounts to search |
 | `gitlab.host` | glab's default | the GitLab host, for a self-managed GitLab |
@@ -130,14 +133,14 @@ The settings are the button block's props.
 | `mod.json` | the mod's title, its popup's size, and the palette's "Deploys in the last hour" |
 | `main.js` | the view Herdr runs for each block, which picks the block's part from its `part` prop |
 | `config.js` | the mod's name, icons, timings, sizes and fixed colors |
-| `store.js` | the merges last read, kept in Herdr's shared state, their refresh, and the queue of agent requests |
+| `store.js` | the merges last read, kept in Herdr's shared state, their refresh, the queue of agent requests, and the window chosen on the slider |
 | `sources.js` | the reads from GitHub and GitLab, and the lengths learned for their pipelines |
 | `cli.js` | runs `gh` and `glab` and reads their answers |
 | `actions.js` | opens a page in the browser, and starts an agent on a failed pipeline |
 | `checkout.js` | finds a clone of the repository, or makes one, and the worktree the agent works in |
 | `dock.js` | shows and hides the panel in the side panel's stack |
 | `lib/` | the logic, with no Herdr import: settings, GitHub's and GitLab's queries and answers, the pipeline's state, links, words, colors and the agent's branch and first message |
-| `parts/` | what the mod draws: the button and its rocket, the panel, its header, the list and its rows, the menu, tooltips and the reload button |
+| `parts/` | what the mod draws: the button and its rocket, the panel, its header, the list and its rows, the menu, tooltips, the display options and the reload button |
 | `parts/ids.js` | the ids of the elements, with `{name}` slots that `fill` fills, such as `deploy-{url}` for a row |
 | `types.d.ts` | the shapes of the settings, the merges and their pipelines, for the type check |
 | `icons/` | the icons, with their license |
@@ -160,7 +163,7 @@ others sit at the top. They reach every line, branch and function of the mod. Th
 
 | Folder or file | What it holds |
 | --- | --- |
-| `tests/host/` | the stand-ins for the `herdr` module and Herdr's elements. An element keeps its calls, children and handlers |
+| `tests/host/` | the stand-ins for the `herdr` module and Herdr's elements. An element keeps its calls, children and handlers; a slider's state keeps its value and the handlers a test calls as a drag would |
 | `tests/fixtures/merges.js` | made-up merges, as GitHub and GitLab answer them and as the mod reads them |
 | `tests/fixtures/samples.js` | made-up deploys that, between them, show every look a row takes |
 | `tests/fixtures/shell.js` | scripted answers to `gh`, `glab`, `git` and `ls`, keyed by the start of the command line |
@@ -178,5 +181,5 @@ and of TypeScript once a week, none younger than ten days, the wait `pnpm-worksp
 (`.github/dependabot.yml`).
 
 Icons are [Lucide](https://lucide.dev), ISC licensed (see `mods/deploys/icons/LUCIDE-LICENSE.txt`), except the progress
-and done marks, which are MIT licensed as their files say. The top-bar rocket is Lucide's, split into body, flame and
-core.
+and done marks and the display options' sliders, which are MIT licensed as their files say. The top-bar rocket is
+Lucide's, split into body, flame and core.

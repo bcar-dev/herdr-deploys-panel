@@ -5,6 +5,7 @@ import { Icon, Palette, icon } from "../../mods/deploys/config.js";
 import { Header, RELOAD_CAP } from "../../mods/deploys/parts/header.js";
 import { Hints } from "../../mods/deploys/parts/hints.js";
 import { ElementId } from "../../mods/deploys/parts/ids.js";
+import { WindowOptions } from "../../mods/deploys/parts/options.js";
 import { Reloading } from "../../mods/deploys/parts/reload.js";
 import { clock, fakeContext } from "../fixtures/context.js";
 import { NOW, githubDeploy } from "../fixtures/merges.js";
@@ -26,22 +27,23 @@ function headerOf() {
   const hints = new Hints();
   /** @type {any[]} */
   const reloads = [];
-  const header = new Header(hints, new Reloading(), (later) => reloads.push(later));
+  const header = new Header(hints, new Reloading(), (later) => reloads.push(later),
+    new WindowOptions(hints, () => 60, () => {}));
   /** @param {Theme} [theme] */
   const draw = (theme = THEME) => {
     hints.begin();
-    const drawn = /** @type {any} */ (header.render(theme));
+    const drawn = /** @type {any} */ (header.render(theme, 60));
     hints.end();
     return drawn;
   };
   return { header, hints, reloads, draw };
 }
 
-test("the header names the mod beside its rocket and has a reload button", () => {
+test("the header names the mod beside its rocket and has a display options button, then a reload button", () => {
   const drawn = headerOf().draw();
   assert.deepEqual(texts(drawn), ["Deploys"]);
   assert.deepEqual(drawn.$children[0].$children[0].$args, [icon(Icon.ROCKET)]);
-  assert.deepEqual(ids(drawn).filter((id) => !id.endsWith("-hint")), [ElementId.RELOAD]);
+  assert.deepEqual(ids(drawn).filter((id) => !id.endsWith("-hint")), [ElementId.OPTIONS, ElementId.RELOAD]);
 });
 
 test("a warning shows when the last read failed while the merges read before still show", () => {

@@ -13,6 +13,7 @@ const Key = Object.freeze({
   FETCHING: "deploys/fetching",
   FIXES: "deploys/fixes",
   FIX_SERVED: "deploys/fix-served",
+  WINDOW: "deploys/window",
   WORK: "deploys/busy",
 });
 /** How many agent requests the queue keeps */
@@ -26,6 +27,27 @@ const OFF = Object.freeze({ deploys: [], login: null, error: null, missing: true
 /** @return {DeployData | null} */
 export function data() {
   return /** @type {DeployData | null} */ (shared(Key.DATA) ?? null);
+}
+
+/**
+ * The settings in a button block's props: all of them but `part` and `block`, which place the block, with the window
+ * the panel's slider chose in place of `window_minutes`. The button reads with them and every list shows them, so all
+ * follow the slider
+ * @param {Record<string, unknown> | null | undefined} props
+ * @return {Record<string, unknown>}
+ */
+export function settingsIn(props) {
+  const { part: _part, block: _block, ...settings } = props ?? {};
+  const minutes = Number(shared(Key.WINDOW));
+  return minutes > 0 ? { ...settings, window_minutes: minutes } : settings;
+}
+
+/**
+ * Keeps the window the slider chose. Herdr keeps it across restarts
+ * @param {number} minutes
+ */
+export function chooseWindow(minutes) {
+  setShared(Key.WINDOW, minutes);
 }
 
 /**

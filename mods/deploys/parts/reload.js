@@ -109,14 +109,12 @@ function halo(color, size) {
 }
 
 /**
- * The reload button, without its handlers or tooltip, which the panel adds. It is a round, ringed button whose arrows
- * light up under the pointer and breathe while a reload runs
- * @param {Theme} theme
- * @param {{ id: string, phase: string, hovered: boolean, size: number,
- *   glyph: (name: string, color: Color) => any }} button
+ * A round button of `size` in a 1 px ring, that centers its glyph. The header's buttons share it
+ * @param {string} id
+ * @param {number} size
+ * @param {Color} ring
  */
-export function reloadButton(theme, { id, phase, hovered, size, glyph }) {
-  const color = phaseColor(theme, phase);
+export function ringButton(id, size, ring) {
   return div()
     .id(id)
     .relative()
@@ -128,7 +126,19 @@ export function reloadButton(theme, { id, phase, hovered, size, glyph }) {
     .rounded_full()
     .cursor_pointer()
     .border_1()
-    .border_color(color ?? theme.border)
+    .border_color(ring);
+}
+
+/**
+ * The reload button, without its handlers or tooltip, which the panel adds. It is a round, ringed button whose arrows
+ * light up under the pointer and breathe while a reload runs
+ * @param {Theme} theme
+ * @param {{ id: string, phase: string, hovered: boolean, size: number,
+ *   glyph: (name: string, color: Color) => any }} button
+ */
+export function reloadButton(theme, { id, phase, hovered, size, glyph }) {
+  const color = phaseColor(theme, phase);
+  return ringButton(id, size, color ?? theme.border)
     .when(phase === Phase.BUSY && Boolean(color), (element) => element.child(halo(/** @type {Color} */ (color), size)))
     .child(glyph(PHASE_ICONS[phase] ?? Icon.REFRESH, color ?? (hovered ? theme.foreground : theme.muted)));
 }

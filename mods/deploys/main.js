@@ -20,13 +20,13 @@ const Part = Object.freeze({ LIST: "list", PANEL: "panel", MENU: "menu" });
 const Command = Object.freeze({ TOGGLE: "toggle" });
 
 /**
- * The settings of the layout's deploys button, for the list opened from the palette
+ * The settings of the layout's deploys button, with the window the slider chose, for the panel and the list opened
+ * from the palette
  * @return {Record<string, unknown>}
  */
 function blockSettings() {
   const button = findNode(layout(), (node) => node.content?.mod === MOD && !node.content.props?.part);
-  const { part: _part, block: _block, ...settings } = button?.content?.props ?? {};
-  return settings;
+  return store.settingsIn(button?.content?.props);
 }
 
 /**

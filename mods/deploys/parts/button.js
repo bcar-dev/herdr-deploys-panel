@@ -52,10 +52,9 @@ export class DeployButton {
     run(RESIZE, { id: buttonProps().block ?? DEFAULT_BLOCK, px });
   }
 
-  /** The settings as the block's props give them, for the popups */
+  /** The settings as the block's props give them, with the window the slider chose, for the popups */
   rawSettings() {
-    const { part: _part, block: _block, ...rest } = buttonProps();
-    return rest;
+    return store.settingsIn(buttonProps());
   }
 
   /**

@@ -31,8 +31,10 @@ otherwise clear and its right corners are rounded 11 px like the sheet's. 13 px 
 
 - **The header,** 42 px, 8 px padding on the left and 14 px on the right, a 1 px border below. At its left, a 14 px
   rocket and "Deploys" in semibold. At its right, a 14 px warning triangle in amber (`#ffd60a`, `#9a7600` on light)
-  when the last read failed while the list still shows merges, then the reload button: a 26 px circle with a 1 px
-  ring in the border color and Lucide's refresh arrows, 14 px, muted, in the foreground color under the pointer.
+  when the last read failed while the list still shows merges, then the display options button and the reload button,
+  8 px apart: each a 26 px circle with a 1 px ring in the border color and a 14 px glyph, muted, in the foreground
+  color under the pointer. The display options' glyph is two sliders, also bright while its card is open; the reload
+  button's is Lucide's refresh arrows.
 - **The heading,** a 26 px line 6 px below the header, 16 px in from the sides: "Deployed in the last hour" in medium
   weight and the muted color, then the count in the dim color. The window's words follow `window_minutes`: "the last
   90 minutes", "the last 2 hours", "the last day".
@@ -65,7 +67,15 @@ card is 26 px high and ends with its key in a 20 px keycap; a card of several li
 between lines. The rocket's says "Nothing deployed in the last hour", or "2 deploys in the last hour: storefront to
 staging, storefront to production", or "Deploys: " and the error. A row's says "Live logs: env:staging
 service:storefront-*", and on a failed pipeline a second line, "Click Failed to start an agent that fixes the
-pipeline". The reload button's says "Reload" with an R keycap; the warning's says "Last read failed: " and the error.
+pipeline". The reload button's says "Reload" with an R keycap; the display options' says "Show display options" with
+⇧ and V keycaps, and hides while its card is open; the warning's says "Last read failed: " and the error.
+
+**The display options,** a card under its button, its top right corner 6 px below the button's: 248 px wide, 12 px
+padding, 8 px corners, a 1 px border, the popover color and a shadow, 12 px text. "Window" in the muted color with
+the window in words at the right in semibold, such as "3 hours", then a slider: a 4 px groove in the border color,
+filled in accent up to a 12 px thumb in the foreground color. The thumb always stands on a stop: while dragged, it
+jumps to the next stop once the pointer is nearer it. Under it, 7 stops: 30m, 1h, 2h, 3h, 6h, 12h, 24h, each
+a 1 px by 4 px tick over an 11 px label, in the dim color but for the stop the slider is on, in the foreground color.
 
 **The menu,** on a right click on a row: a 230 px popup in the popover color, 4 px padding, rows of 30 px with a 14 px
 muted icon, 8 px apart, 6 px corners. "Fix with an agent" (Lucide's bot), only on a failed pipeline; "Run deploy job",
@@ -78,7 +88,12 @@ pipeline run" dimmed; "Copy live logs link".
 - **Reading.** The rocket's block reads both sites when it starts, then checks every 5 s whether a read is due: a minute
   after the last one, or 15 s while a pipeline runs or a merge of the last 5 minutes has none yet. It reads nothing
   while the window is hidden, and nothing while another copy of the mod is reading. A deploy stays listed for
-  `window_minutes`, 60 by default, after its merge.
+  `window_minutes`, 60 by default, after its merge, or for the window chosen on the slider.
+- **The window.** Shift V while the panel has the keyboard, or a click on the display options button, opens or closes
+  its card; Escape or a press outside closes it. The card opens on the stop nearest the window shown. Each stop the
+  slider passes becomes the window of every list at once, the rocket's count and tooltip too. Letting the slider go on
+  a wider window than it started from reads the merges again with the reload button's look; a narrower one reads
+  nothing, since the merges read cover it. Herdr keeps the chosen window across restarts, under `deploys/window`.
 - **Whose merges.** On GitHub, the pull requests merged into each environment's branch in your account and your
   organizations, from any branch, where you are an assignee; a merge into `main` from another branch than `dev`, such
   as a hotfix or a repository with no `dev`, is a plain merge into production. A release, a merge from `dev` into
@@ -162,7 +177,9 @@ The side panel is the column `panel` (368 px, hidden until opened) in `work-body
 - `store.js`: the merges last read, in Herdr's shared state under `deploys/data`, so every block draws the same list;
   `deploys/fetching` keeps two copies from reading at once, and a read older than 3 times `GH_TIMEOUT_MS` counts as
   stalled. The queue of agent requests is `deploys/fixes`, at most `FIXES_KEPT = 10`; `deploys/fix-served` lets one
-  rocket take each request when several windows run the mod; `deploys/busy` marks the merges whose agent is starting.
+  rocket take each request when several windows run the mod; `deploys/busy` marks the merges whose agent is starting;
+  `deploys/window` is the window chosen on the slider, which `settingsIn` puts in place of `window_minutes` for every
+  block.
 - `sources.js` reads GitHub and GitLab and keeps, in shared state, your accounts and groups for a day, the verdicts on
   releases for 2 days, and the pipelines' learned lengths for 30 minutes. `cli.js` runs `gh` and `glab`.
 - `actions.js` opens pages and starts the agent; `checkout.js` finds or makes the checkout; `dock.js` shows and hides
@@ -170,8 +187,8 @@ The side panel is the column `panel` (368 px, hidden until opened) in `work-body
 - `lib/`, free of Herdr: settings, GitHub's and GitLab's queries and answers, the pipeline's state, links, words,
   colors, service tints and the agent's branch and first message.
 - `parts/`: the rocket (`button.js`, `logo.js`), the panel and its header, the list, its rows and their marks
-  (`look.js`), the empty list, the menu, the tooltips (`hints.js`, `tooltip.js`), the reload button (`reload.js`) and
-  the element ids (`ids.js`), such as `deploy-{url}` for a row.
+  (`look.js`), the empty list, the menu, the tooltips (`hints.js`, `tooltip.js`), the display options (`options.js`),
+  the reload button (`reload.js`) and the element ids (`ids.js`), such as `deploy-{url}` for a row.
 
 **The programs it runs,** with `exec` from `herdr`, each with a 30 s timeout. Through them it reaches api.github.com,
 gitlab.com or the GitLab host the props name, and the clones' remotes.
@@ -212,7 +229,8 @@ gitlab.com or the GitLab host the props name, and the clones' remotes.
 **Its art:** Lucide's icons, ISC licensed: the rocket, whole in the header and the empty list and split into
 `rocket-body.svg`, `rocket-flame.svg` and `rocket-core.svg` for the top bar, and bot, check, circle-x, circle-dashed,
 git-pull-request, link, refresh-cw, scroll-text, triangle-alert and workflow. The progress and done marks
-(`progress.svg`, `passed.svg`) are the mod's own, MIT licensed.
+(`progress.svg`, `passed.svg`) and the display options' sliders (`display.svg`, the Linear panel's) are the mod's own,
+MIT licensed.
 
 ## Watch out
 
@@ -273,6 +291,8 @@ git-pull-request, link, refresh-cw, scroll-text, triangle-alert and workflow. Th
 - On a failed pipeline, a click on "Failed" shows "Starting an agent", then opens a new space on
   `fix/dev-pipeline-<id>`, made from the latest `dev`, whose agent's first message names the failed jobs.
 - R with the panel focused, or the reload button, turns the button accent with a breathing halo, then a green check.
+- Shift V with the panel focused, or the sliders button, opens the window's slider; dragging it to 24h lists the day's
+  deploys, says "Deployed in the last day", and reads the merges again as it is let go.
 - With `gh` signed out, the header's warning or the empty list names the error, and the merges read before stay.
 - The palette's "Deploys in the last hour" opens the list as a popup, and a row's click there closes it.
 - Resting the pointer on a row shows its live logs' filter after 1 s; on the rocket, its summary after 0.75 s.
