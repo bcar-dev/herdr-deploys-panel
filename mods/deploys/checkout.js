@@ -55,6 +55,23 @@ async function gitOutput(folder, args) {
 }
 
 /**
+ * A bare repository committed among another's files is refused, since git would run the commands its config names
+ * @param {string} folder
+ */
+function topOf(folder) {
+  return gitOutput(folder, ["-c", "safe.bareRepository=explicit", "rev-parse", "--show-toplevel"]);
+}
+
+/**
+ * @param {string} folder
+ * @param {string} wanted
+ * @param {string} host
+ */
+async function isCloneOf(folder, wanted, host) {
+  return remotePath(await gitOutput(folder, ["remote", "get-url", ORIGIN]) ?? "", host) === wanted;
+}
+
+/**
  * The error a failed command gives, from the last line it printed
  * @param {ExecResult} result
  * @param {string} what what to say when it printed nothing
@@ -113,27 +130,23 @@ async function candidateFolders(parents) {
 async function repositoryRoots(parents) {
   const roots = new Set();
   for (const folder of await candidateFolders(parents)) {
-    const top = await gitOutput(folder, ["rev-parse", "--show-toplevel"]);
+    const top = await topOf(folder);
     if (top) roots.add(top);
   }
   return [...roots];
 }
 
 /**
- * A submodule of a repository whose remote is the one wanted, checked out. Null when there is none
+ * Each submodule is asked for its own remote, since the URL in .gitmodules is whatever the repository's authors wrote
  * @param {string} root
  * @param {string} wanted
  * @param {string} host
  */
 async function submoduleOf(root, wanted, host) {
-  const modules = await gitOutput(root, ["config", "--file", ".gitmodules", "--get-regexp", "url"]);
-  for (const line of modules ? modules.split("\n") : []) {
-    const [key, url] = line.trim().split(/\s+/);
-    if (!url || remotePath(url, host) !== wanted) continue;
-    const name = key.replace(/^submodule\./, "").replace(/\.url$/, "");
-    const path = await gitOutput(root, ["config", "--file", ".gitmodules", `submodule.${name}.path`]);
-    const folder = path ? `${root}/${path}` : null;
-    if (folder && (await gitOutput(folder, ["rev-parse", "--show-toplevel"])) === folder) return folder;
+  const modules = await gitOutput(root, ["config", "--file", ".gitmodules", "--get-regexp", "\\.path$"]);
+  for (const [, path] of (modules ?? "").matchAll(/\.path (.+)$/gm)) {
+    const folder = `${root}/${path}`;
+    if ((await topOf(folder)) === folder && (await isCloneOf(folder, wanted, host))) return folder;
   }
   return null;
 }
@@ -150,8 +163,7 @@ async function findClone(deploy, parents) {
   const host = hostOf(deploy);
   const roots = await repositoryRoots(parents);
   for (const root of roots) {
-    const origin = await gitOutput(root, ["remote", "get-url", ORIGIN]);
-    if (origin && remotePath(origin, host) === wanted) return root;
+    if (await isCloneOf(root, wanted, host)) return root;
   }
   for (const root of roots) {
     const folder = await submoduleOf(root, wanted, host);

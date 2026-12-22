@@ -10,6 +10,7 @@ const BRANCH = "fix/dev-pipeline-9";
 const WORKTREES = "/home/ana/.herdr/worktrees";
 const PATH = `${WORKTREES}/storefront/fix-dev-pipeline-9`;
 const CLONE = "/code/storefront";
+const TOP = "-c safe.bareRepository=explicit rev-parse";
 const PORCELAIN = `worktree ${CLONE}\nHEAD abc\nbranch refs/heads/dev\n`;
 
 beforeEach(reset);
@@ -35,7 +36,7 @@ function cloneAt(clone, answers = {}) {
  * @param {string} folder
  */
 function storefrontIn(folder) {
-  return { [`git -C ${folder} rev-parse --show-toplevel`]: ok(`${folder}\n`),
+  return { [`git -C ${folder} ${TOP} --show-toplevel`]: ok(`${folder}\n`),
     [`git -C ${folder} remote get-url origin`]: ok("git@github.com:example/storefront.git\n") };
 }
 
@@ -44,7 +45,7 @@ const FRESH = Object.freeze({ "gh repo clone": ok(), "glab repo clone": ok(), [`
 
 test("a clone in a terminal's folder gets a worktree on a new branch made from the base's latest commit", async () => {
   stub.panes = () => [{ cwd: `${CLONE}/src` }, {}];
-  cloneAt(CLONE, { [`git -C ${CLONE}/src rev-parse --show-toplevel`]: ok(`${CLONE}\n`),
+  cloneAt(CLONE, { [`git -C ${CLONE}/src ${TOP} --show-toplevel`]: ok(`${CLONE}\n`),
     ...storefrontIn(CLONE) });
   assert.equal(await checkoutOf(githubDeploy(), [], BRANCH, "dev"), PATH);
   assert.deepEqual(recorded.executed.map(([command, args, options]) => [command, ...args, options.timeout]).slice(2), [
@@ -75,10 +76,10 @@ test("a clone is also looked for in the spaces' folders on this computer and ins
     "ls -1 /home/ana/src": ok("notes\nstorefront\n"),
     "ls -1 /missing": failed("ls: /missing: No such file or directory"),
     "ls -1 /locked": new Error("EACCES"),
-    "git -C /code/rewards rev-parse --show-toplevel": ok("/code/rewards"),
+    [`git -C /code/rewards ${TOP} --show-toplevel`]: ok("/code/rewards"),
     "git -C /code/rewards remote get-url origin": ok("git@gitlab.com:example/rewards.git"),
-    "git -C /home/ana/src/notes rev-parse": failed("fatal: not a git repository"),
-    [`git -C ${nested} rev-parse --show-toplevel`]: ok(nested),
+    [`git -C /home/ana/src/notes ${TOP}`]: failed("fatal: not a git repository"),
+    [`git -C ${nested} ${TOP} --show-toplevel`]: ok(nested),
     [`git -C ${nested} remote get-url origin`]: ok("https://github.com/Example/Storefront"),
   });
   assert.equal(await checkoutOf(githubDeploy(), ["~/src", "/missing", "/locked"], BRANCH, "dev"), PATH);
@@ -90,23 +91,20 @@ test("a clone is also looked for in the spaces' folders on this computer and ins
 test("a clone is found as a checked-out submodule of a repository on this computer", async () => {
   const shop = "/code/shop";
   const vendored = `${shop}/vendor/storefront`;
-  const modules = ["submodule.docs.url", "submodule.theme.url git@github.com:example/theme.git",
-    "submodule.lost.url git@github.com:example/storefront.git",
-    "submodule.empty.url git@github.com:example/storefront.git",
-    "submodule.front.url https://github.com/example/storefront.git"].join("\n");
+  const modules = ["submodule.empty.path vendor/empty", "submodule.theme.path vendor/theme",
+    "submodule.front end.path vendor/storefront"].join("\n");
   stub.panes = () => [{ cwd: "/code/blog" }, { cwd: shop }];
   cloneAt(vendored, {
-    "git -C /code/blog rev-parse --show-toplevel": ok("/code/blog"),
+    [`git -C /code/blog ${TOP} --show-toplevel`]: ok("/code/blog"),
     "git -C /code/blog remote get-url origin": new Error("EAGAIN"),
     "git -C /code/blog config": failed(),
-    [`git -C ${shop} rev-parse --show-toplevel`]: ok(shop),
+    [`git -C ${shop} ${TOP} --show-toplevel`]: ok(shop),
     [`git -C ${shop} remote get-url origin`]: ok("git@github.com:example/shop.git"),
-    [`git -C ${shop} config --file .gitmodules --get-regexp url`]: ok(modules),
-    [`git -C ${shop} config --file .gitmodules submodule.lost.path`]: failed(),
-    [`git -C ${shop} config --file .gitmodules submodule.empty.path`]: ok("vendor/empty"),
-    [`git -C ${shop}/vendor/empty rev-parse`]: ok(shop),
-    [`git -C ${shop} config --file .gitmodules submodule.front.path`]: ok("vendor/storefront"),
-    [`git -C ${vendored} rev-parse`]: ok(vendored),
+    [`git -C ${shop} config --file .gitmodules --get-regexp`]: ok(modules),
+    [`git -C ${shop}/vendor/empty ${TOP}`]: ok(shop),
+    [`git -C ${shop}/vendor/theme ${TOP}`]: ok(`${shop}/vendor/theme`),
+    [`git -C ${shop}/vendor/theme remote get-url origin`]: ok("git@github.com:example/theme.git"),
+    ...storefrontIn(vendored),
   });
   assert.equal(await checkoutOf(githubDeploy(), [], BRANCH, "dev"), PATH);
   assert.equal(recorded.executed.at(-1)?.[1][1], vendored);
@@ -114,7 +112,7 @@ test("a clone is found as a checked-out submodule of a repository on this comput
 
 test("with no clone on this computer, the repository is cloned fresh on the new branch", async () => {
   stub.panes = () => [{ cwd: "/tmp" }, { cwd: "/code/unreadable" }];
-  stub.exec = shell({ ...FRESH, "git -C /tmp rev-parse": failed("fatal: not a git repository"),
+  stub.exec = shell({ ...FRESH, [`git -C /tmp ${TOP}`]: failed("fatal: not a git repository"),
     "git -C /code/unreadable": new Error("EACCES") });
   assert.equal(await checkoutOf(githubDeploy(), [], BRANCH, "dev"), PATH);
   assert.deepEqual(recorded.executed.slice(-2).map(([command, args, options]) => [command, ...args, options.timeout]), [

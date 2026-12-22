@@ -208,8 +208,10 @@ gitlab.com or the GitLab host the props name, and the clones' remotes.
   branch: pipelines(ref, sha, source: "push", first: 1) { jobs { expandedEnvironmentName } } recent: pipelines(ref,
   status: SUCCESS, first: 5) { duration } }`, and for an agent `pipeline(id) { jobs(statuses: [FAILED]) }`, leaving out
   the jobs allowed to fail.
-- The checkout: `git -C <folder> rev-parse --show-toplevel`, `remote get-url origin` and `.gitmodules` in your
-  terminals' and local spaces' folders and in the folders under `repos` (`ls -1`); then `git fetch origin <base>`,
+- The checkout: `git -C <folder> -c safe.bareRepository=explicit rev-parse --show-toplevel`, so a bare repository
+  committed among another's files is never used, `remote get-url origin` and the submodules' paths in `.gitmodules`, in
+  your terminals' and local spaces' folders and in the folders under `repos` (`ls -1`). A submodule counts by its own
+  `origin`, never by the URL `.gitmodules` gives. Then `git fetch origin <base>`,
   `worktree prune`, `worktree list --porcelain` and `worktree add --no-track -b <branch> <path> origin/<base>`. With no
   clone, `gh repo clone` or `glab repo clone <repo> <path> -- --branch <base>`, then `git switch --no-track -c
   <branch>`. The path is Herdr's worktrees folder (`worktrees.directory` in settings.json, else `~/.herdr/worktrees`),
