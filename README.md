@@ -35,6 +35,7 @@ the pull request, such as `#12`, or the merge request, such as `!491`.
 - **Right-click a row** to open the live logs, the pull or merge request, or the pipeline run, or to copy the live logs'
   link. On a GitLab merge with a deploy job, **Run deploy job** plays the job while it waits to be played, shown by a
   grey circle, and shows a green check once the job ran.
+- **The keyboard** is the panel's while the pointer rests on it, and goes back to the terminal when the pointer leaves.
 - **R**, while the panel has the keyboard, or the round button reads again now. The button turns accent blue with a
   breathing halo while it reads. Its arrows never turn. It then shows a check, or a warning if the read failed.
 - **Shift V**, while the panel has the keyboard, or the sliders button left of the reload button opens the display
