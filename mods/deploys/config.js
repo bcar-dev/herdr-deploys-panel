@@ -53,7 +53,7 @@ export const Text = Object.freeze({ CAPTION: 11, SMALL: 12, BAR: 12.5, BODY: 13 
 export const Space = Object.freeze({ XXS: 2, XS: 4, S: 6, M: 8, L: 12, XL: 16 });
 export const Radius = Object.freeze({ CHIP: 5, ROW: 6, CONTROL: 7, CARD: 8, BOX: 10 });
 export const Size = Object.freeze({
-  BAND: 35, BAR_PADDING: 9, CONTROL: 28, BAR_ICON: 19.2, ICON: 14, MARK: 12, EMPTY_ICON: 20, PIP: 8, PIP_RING: 2,
+  BAND: 35, BAR_PADDING: 9, CONTROL: 28, BAR_ICON: 19.2, ICON: 14, MARK: 12, EMPTY_ICON: 20, PIP: 8,
   LIST_HEADER: 40, ROW: 48, AGE: 30, LIST_PADDING: 6, MENU_WIDTH: 230, MENU_ROW: 30, HEADER: 42, ICON_BUTTON: 26,
   SECTION: 26,
 });

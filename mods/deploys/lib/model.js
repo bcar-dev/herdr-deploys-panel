@@ -49,3 +49,20 @@ export function siteOf(deploy) {
 export function isFinal(settings, name) {
   return Boolean(settings.environments.find((environment) => environment.name === name)?.from);
 }
+
+/**
+ * The deploys of each environment that has any, production first, then the others in the settings' order. An
+ * environment the settings no longer name comes last. Each keeps the order its deploys came in
+ * @param {DeploySettings} settings
+ * @param {Deploy[]} deploys
+ * @return {DeployGroup[]}
+ */
+export function byEnvironment(settings, deploys) {
+  const named = settings.environments.map((environment) => environment.name);
+  const names = [...new Set([...named, ...deploys.map((deploy) => deploy.environment)])];
+  return names
+    .map((name) => ({ name, final: isFinal(settings, name),
+      deploys: deploys.filter((deploy) => deploy.environment === name) }))
+    .filter((group) => group.deploys.length)
+    .sort((a, b) => Number(b.final) - Number(a.final));
+}

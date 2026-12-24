@@ -34,8 +34,8 @@ function held(event) {
 }
 
 /**
- * The side panel. It is a header with the mod's name, the display options and a reload button, then the deploys,
- * newest first. While the panel has the keyboard, R reloads and Shift V opens or closes the display options
+ * The side panel. It is a header with the mod's name, the display options and a reload button, then the deploys by
+ * environment. While the panel has the keyboard, R reloads and Shift V opens or closes the display options
  */
 export class DeployPanel {
   /**

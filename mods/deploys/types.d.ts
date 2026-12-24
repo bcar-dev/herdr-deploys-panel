@@ -46,5 +46,7 @@ type DeployData = { fetchedAt: number; login: string | null; deploys: Deploy[]; 
 type SiteRead = { deploys: Deploy[]; login: string | null; error: string | null; missing: boolean };
 /** The post-merge pipeline in one state, with the time left while it runs and the page of the run to show */
 type PipelineState = { run: string; url: string | null; left: number | null; names: string[] };
+/** An environment's deploys, for its section of the list. `final` is for production, the end of the line */
+type DeployGroup = { name: string; final: boolean; deploys: Deploy[] };
 /** A length learned for a workflow, in ms, and when it was learned */
 type Learned = { ms: number; at: number };

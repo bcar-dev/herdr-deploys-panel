@@ -21,12 +21,9 @@ test("a glyph is one of the mod's icons, in one color", () => {
   assert.deepEqual([last(drawn, "size"), last(drawn, "text_color")], [Size.ICON, THEME.accent]);
 });
 
-test("a service's mark is a filled dot for production and a ring for the others", () => {
-  const filled = /** @type {any} */ (pip("#fb923c", true));
-  assert.deepEqual([last(filled, "size"), last(filled, "bg"), last(filled, "border_color")], [Size.PIP, "#fb923c",
-    undefined]);
-  const ring = /** @type {any} */ (pip("#fb923c", false, 10));
-  assert.deepEqual([last(ring, "size"), last(ring, "bg"), last(ring, "border_color")], [10, undefined, "#fb923c"]);
+test("a service's mark is a dot in its color", () => {
+  const dot = /** @type {any} */ (pip("#fb923c"));
+  assert.deepEqual([last(dot, "size"), last(dot, "bg")], [Size.PIP, "#fb923c"]);
 });
 
 test("a run under way takes the accent, a finished one its fixed color, and a merge with none the muted color", () => {
@@ -44,10 +41,10 @@ test("a run under way says it is starting, how long it has left, or that it is d
   assert.equal(markOf({ run: Run.RUNNING, left: null }).words, "Deploying");
 });
 
-test("a finished run says it failed or deployed, and a merge with no pipeline says so", () => {
+test("a finished run says it failed or merged, a deployed one is a check alone, and no pipeline is said", () => {
   assert.deepEqual(markOf({ run: Run.FAILED, left: null }), { words: "Failed", color: Palette.FAILED.dark,
     icon: icon(Icon.CIRCLE_X) });
-  assert.deepEqual(markOf({ run: Run.PASSED, left: null }), { words: "Deployed", color: Palette.PASSED.dark,
+  assert.deepEqual(markOf({ run: Run.PASSED, left: null }), { words: "", color: Palette.PASSED.dark,
     icon: icon(Icon.PASSED) });
   assert.deepEqual(markOf({ run: Run.MERGED, left: null }), { words: "Merged", color: Palette.MERGED.dark,
     icon: icon(Icon.GIT_MERGE) });

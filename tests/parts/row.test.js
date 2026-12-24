@@ -16,7 +16,7 @@ import {
 } from "../fixtures/merges.js";
 import { StoreKey } from "../fixtures/store.js";
 import { THEME } from "../fixtures/theme.js";
-import { byId, calls, elements, fire, handles, last, styled, texts, tipOf } from "../fixtures/tree.js";
+import { byId, fire, handles, last, styled, texts, tipOf } from "../fixtures/tree.js";
 
 const COLOR = "#fb923c";
 const SETTINGS = readSettings({ datadog: { services: { rewards: "rewards-api-*" } } });
@@ -55,26 +55,12 @@ const rowId = (deploy) => fill(ElementId.ROW, { url: deploy.url });
 /** @param {Deploy} deploy */
 const runId = (deploy) => fill(ElementId.RUN, { url: deploy.url });
 
-test("a row shows the service, its environment, its pipeline and its age, then its merge", () => {
+test("a row shows the service, a check alone once deployed, and its age, then its merge", () => {
   const { draw } = rowsOf();
   const row = draw(githubDeploy());
-  assert.deepEqual(texts(row), ["storefront", "staging", "Deployed", "10m", "#118", "Retry the payment webhooks"]);
+  assert.deepEqual(texts(row), ["storefront", "10m", "#118", "Retry the payment webhooks"]);
   assert.deepEqual(byId(row, runId(githubDeploy())).$children[0].$args, [icon(Icon.PASSED)]);
   assert.equal(last(styled(row, "hover"), "bg"), THEME.hover);
-});
-
-test("production is a filled dot and a filled chip, and the other environments are ringed", () => {
-  const { draw } = rowsOf();
-  /** @param {Deploy} deploy */
-  const marks = (deploy) => {
-    const all = elements(draw(deploy));
-    const chip = all.find((element) => element.$children.includes(deploy.environment));
-    const dot = all.find((element) => calls(element, "rounded_full").length > 0);
-    return { chip: [last(chip, "bg"), last(chip, "border_color")], dot: [last(dot, "bg"), last(dot, "border_color")] };
-  };
-  assert.deepEqual(marks(githubDeploy({ environment: "production", base: "main" })),
-    { chip: [THEME.selected, undefined], dot: [COLOR, undefined] });
-  assert.deepEqual(marks(githubDeploy()), { chip: [undefined, THEME.border], dot: [undefined, COLOR] });
 });
 
 test("a running pipeline says how long it has left, from the lengths learned on its branch", () => {
