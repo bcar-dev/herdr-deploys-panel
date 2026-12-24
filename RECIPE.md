@@ -36,19 +36,22 @@ otherwise clear and its right corners are rounded 11 px like the sheet's. 13 px 
   color under the pointer. The display options' glyph is two sliders, also bright while its card is open; the reload
   button's is Lucide's refresh arrows.
 - **The heading,** a 26 px line 6 px below the header, 16 px in from the sides: "Deployed in the last hour" in medium
-  weight and the muted color, then the count in the dim color. The window's words follow `window_minutes`: "the last
-  90 minutes", "the last 2 hours", "the last day".
-- **The rows,** newest first, in a scrolling list with a scrollbar and 6 px padding. A row is 48 px high, 8 px
-  padding a side, 6 px corners, the hover color under the pointer, two lines 2 px apart.
-  - The first line: the service's mark, 8 px, a filled dot for production and a 2 px ring for staging, in the
-    service's color; the repository's name in semibold, cut short with an ellipsis; the environment in an 11 px chip
-    with 5 px corners, filled with the selected color in semibold for production and ringed with the border color in
-    the muted color for staging; then, at the right, the pipeline's mark and how long ago the merge happened, 12 px,
-    dim, right-aligned in 30 px: "now", "12m", "5h", "2d".
+  weight and the muted color, then the count in the dim color, then "1 failed" in red when a listed
+  pipeline failed. The window's words follow `window_minutes`: "the last 90 minutes", "the last 2 hours", "the last
+  day".
+- **The environments,** a section each in the list, production's first, then the others in the settings' order, and
+  none for one with no deploy. Its heading is a 26 px line, 14 px in, 12 px below the section before it: the name in
+  11 px semibold capitals, in the foreground color for production and muted for the others, then its count, dim. The
+  headings scroll with the rows.
+- **The rows,** newest first in each section, in a scrolling list with a scrollbar and 6 px padding. A row is 48 px
+  high, 8 px padding a side, 6 px corners, the hover color under the pointer, two lines 2 px apart.
+  - The first line: the service's mark, 8 px, a dot in the service's color; the repository's name in semibold, cut
+    short with an ellipsis; then, at the right, the pipeline's mark and how long ago the merge happened, 12 px, dim,
+    right-aligned in 30 px: "now", "12m", "5h", "2d".
   - The pipeline's mark is a 12 px icon and 12 px words in one color. Running: a still progress mark in the accent
     color and "Deploying", or "4m left" once the pipeline's usual length is known. A merge of under 5 minutes ago with
-    no pipeline yet: the same mark and "Starting". Passed: a filled check, green (`#30d158`, `#1f8f43` on light),
-    "Deployed". Merged, a GitLab pipeline that ended well while its deploy job has not run: Lucide's git-merge, GitLab's
+    no pipeline yet: the same mark and "Starting". Passed: a filled check, green (`#30d158`, `#1f8f43` on light), with
+    no words. Merged, a GitLab pipeline that ended well while its deploy job has not run: Lucide's git-merge, GitLab's
     blue (`#428fdc`, `#1f75cb` on light), "Merged". Failed: Lucide's circle-x, red (`#ef5350`, `#c62828` on light),
     "Failed". No pipeline: a dashed circle, muted, "No pipeline". While an agent starts for the merge: the progress
     mark, accent, "Starting an agent".
@@ -130,7 +133,8 @@ pipeline run" dimmed; "Copy live logs link".
   least 0.6 s. It then shows a green check, or an amber warning when the read failed, for 0.7 s, and the arrows again.
   The arrows never turn. A reload asked while one runs is dropped.
 - **The rocket** shows the panel, or hides it when it shows; so does a key bound to `deploys.toggle`. The palette's
-  "Deploys in the last hour" opens the list as a 440 by 300 popup, with "Click a row for its live logs" in its header.
+  "Deploys in the last hour" opens the list as a 440 by 300 popup, with "Click a row for its live logs" in its header,
+  and the failed count as in the panel's heading.
 - **Tooltips** show once the pointer rests 1 s on a control, 0.75 s on the rocket. While one shows, and for 0.5 s after,
   the next control's shows at once. A press hides it until the pointer leaves the control.
 - **Presses on the rocket** never drag the window, though the block around it does. A press in the panel gives it the
@@ -287,7 +291,7 @@ MIT licensed.
 - A pull request assigned to you and merged into `dev` in the last hour shows as a row, with the count in lime beside
   the rocket, within a minute of the merge.
 - While its pipeline runs, the row says "Deploying" or "Nm left" in the accent color, the rocket's flame pulses and
-  its halo glows; once it passes, the row says "Deployed" in green and the rocket is still.
+  its halo glows; once it passes, the row shows a green check alone and the rocket is still.
 - A click on the row opens Datadog's live tail for `env:staging service:<repository>-*`, streaming.
 - A right click opens the menu with the live logs, the pull request, the pipeline run and the link to copy.
 - On a failed pipeline, a click on "Failed" shows "Starting an agent", then opens a new space on

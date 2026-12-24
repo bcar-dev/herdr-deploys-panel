@@ -11,10 +11,9 @@ import { Run, UNDER_WAY } from "../lib/model.js";
 const RUN_COLORS = Object.freeze({
   [Run.FAILED]: Palette.FAILED, [Run.PASSED]: Palette.PASSED, [Run.MERGED]: Palette.MERGED,
 });
-/** What a row says of its pipeline. `{left}` is filled in with `fill` */
+/** What a row says of its pipeline, but for a deployed one, whose check is enough. `{left}` is filled in with `fill` */
 const Words = Object.freeze({
   FAILED: "Failed",
-  DEPLOYED: "Deployed",
   MERGED: "Merged",
   NO_PIPELINE: "No pipeline",
   STARTING: "Starting",
@@ -23,12 +22,13 @@ const Words = Object.freeze({
   AGENT: "Starting an agent",
 });
 /**
- * The icon and words of each finished run, and of a merge with no pipeline
+ * The icon and words of each finished run, and of a merge with no pipeline. A deployed one has no words, so the others
+ * stand out
  * @type {Lookup<{ icon: string, words: string }>}
  */
 const FINISHED = Object.freeze({
   [Run.FAILED]: Object.freeze({ icon: Icon.CIRCLE_X, words: Words.FAILED }),
-  [Run.PASSED]: Object.freeze({ icon: Icon.PASSED, words: Words.DEPLOYED }),
+  [Run.PASSED]: Object.freeze({ icon: Icon.PASSED, words: "" }),
   [Run.MERGED]: Object.freeze({ icon: Icon.GIT_MERGE, words: Words.MERGED }),
   [Run.NONE]: Object.freeze({ icon: Icon.CIRCLE_DASHED, words: Words.NO_PIPELINE }),
 });
@@ -44,14 +44,11 @@ export function glyph(name, size, color) {
 }
 
 /**
- * A service's mark. It is a filled dot for production, which is the end of the line, and a ring for the others
+ * A service's mark, a dot in its color
  * @param {Color} color
- * @param {boolean} filled
- * @param {number} [size]
  */
-export function pip(color, filled, size = Size.PIP) {
-  const dot = div().size(size).flex_none().rounded_full();
-  return filled ? dot.bg(color) : dot.border(Size.PIP_RING).border_color(color);
+export function pip(color) {
+  return div().size(Size.PIP).flex_none().rounded_full().bg(color);
 }
 
 /**

@@ -6,7 +6,7 @@ import { Hints } from "../../mods/deploys/parts/hints.js";
 import { ElementId } from "../../mods/deploys/parts/ids.js";
 import { DeployList } from "../../mods/deploys/parts/list.js";
 import { clock, fakeContext } from "../fixtures/context.js";
-import { NOW, ago, githubDeploy, gitlabDeploy } from "../fixtures/merges.js";
+import { NOW, PRODUCTION, STAGING, ago, githubDeploy, gitlabDeploy } from "../fixtures/merges.js";
 import { samples } from "../fixtures/samples.js";
 import { StoreKey, storeRead } from "../fixtures/store.js";
 import { THEME } from "../fixtures/theme.js";
@@ -40,11 +40,15 @@ function storeSamples() {
   return deploys;
 }
 
-test("the popup lists a row for each deploy in the window, newest first, under its heading", () => {
+test("the popup lists a row for each deploy in the window, production's first, under its heading", () => {
   const deploys = storeSamples();
   const drawn = /** @type {any} */ (new DeployList({ settings: {}, overlay: "palette-1" }).render(THEME));
-  assert.deepEqual(rowIds(drawn, deploys), deploys.map((deploy) => fill(ElementId.ROW, { url: deploy.url })));
-  assert.deepEqual(texts(drawn).slice(0, 2), ["Deployed in the last hour", "Click a row for its live logs"]);
+  const production = deploys.filter((deploy) => deploy.environment === PRODUCTION.name);
+  const staging = deploys.filter((deploy) => deploy.environment === STAGING.name);
+  assert.deepEqual(rowIds(drawn, deploys),
+    [...production, ...staging].map((deploy) => fill(ElementId.ROW, { url: deploy.url })));
+  assert.deepEqual(texts(drawn).slice(0, 5),
+    ["Deployed in the last hour", "1 failed", "Click a row for its live logs", "PRODUCTION", "2"]);
   assert.equal(last(drawn, "bg"), THEME.popover);
   assert.ok(texts(drawn).includes("4m left"), "the release knows how long its deploy takes");
 });
@@ -69,18 +73,31 @@ test("each service keeps its own color, shared by its rows", () => {
   storeRead([githubDeploy(), second, gitlabDeploy()]);
   const drawn = new DeployList({ settings: {} }).render(THEME);
   const colors = elements(drawn).filter((element) => element.$calls.some((/** @type {[string]} */ [name]) =>
-    name === "rounded_full")).map((dot) => last(dot, "border_color"));
+    name === "rounded_full")).map((dot) => last(dot, "bg"));
   assert.equal(colors.length, 3);
   assert.equal(colors[0], colors[2], "both storefront rows");
   assert.notEqual(colors[0], colors[1]);
 });
 
-test("the side panel's list has a section heading with the count, and no popup background", () => {
+test("the side panel's list has a section heading with the count and the failures, and no popup background", () => {
   storeRead([githubDeploy(), gitlabDeploy()]);
   const drawn = /** @type {any} */ (new DeployList({ settings: {}, embedded: true, hints: new Hints() }).render(THEME));
-  assert.deepEqual(texts(drawn).slice(0, 2), ["Deployed in the last hour", "2"]);
+  assert.deepEqual(texts(drawn).slice(0, 5), ["Deployed in the last hour", "2", "1 failed", "STAGING", "2"]);
   assert.ok(!texts(drawn).includes("Click a row for its live logs"));
   assert.equal(last(drawn, "bg"), undefined);
+});
+
+test("production's heading is bright and the others' muted, and an environment with no deploy has none", () => {
+  const release = githubDeploy({ environment: PRODUCTION.name, base: PRODUCTION.branch, mergedAt: ago(30),
+    url: "https://github.com/example/storefront/pull/120" });
+  const headings = () => elements(new DeployList({ settings: {}, embedded: true }).render(THEME))
+    .filter((element) => ["PRODUCTION", "STAGING"].includes(texts(element)[0]) && last(element, "text_size"))
+    .map((element) => [...texts(element), last(element, "text_color")]);
+  storeRead([githubDeploy(), release]);
+  assert.deepEqual(headings(), [["PRODUCTION", "1", THEME.foreground], ["STAGING", "1", THEME.muted]]);
+  storeRead([githubDeploy()]);
+  assert.deepEqual(headings(), [["STAGING", "1", THEME.muted]]);
+  assert.ok(!texts(new DeployList({ settings: {}, embedded: true }).render(THEME)).includes("0 failed"));
 });
 
 test("with nothing in the window the list names the branches that count, and the error when the read failed", () => {

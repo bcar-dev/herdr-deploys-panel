@@ -5,7 +5,7 @@ import { openPage } from "../actions.js";
 import { MOD, Radius, Size, Space, Text } from "../config.js";
 import { age, fill } from "../lib/format.js";
 import { datadogUrl, reference, servicePattern } from "../lib/links.js";
-import { Run, isFinal, siteOf } from "../lib/model.js";
+import { Run, siteOf } from "../lib/model.js";
 import { pipeline } from "../lib/pipeline.js";
 import * as store from "../store.js";
 import { ElementId } from "./ids.js";
@@ -48,8 +48,8 @@ export class DeployRows {
   }
 
   /**
-   * A deploy's row. Its first line is the service's pip and name, the environment, the pipeline and when it merged.
-   * Its second line is the pull request
+   * A deploy's row. Its first line is the service's pip and name, the pipeline and when it merged. Its second line is
+   * the pull request. The section it is in names its environment
    * @param {Theme} theme
    * @param {Deploy} deploy
    * @param {Color} color the service's
@@ -98,9 +98,8 @@ export class DeployRows {
       .min_w_0()
       .gap(Space.S)
       .items_center()
-      .child(pip(color, isFinal(this.settings, deploy.environment)))
+      .child(pip(color))
       .child(div().min_w_0().truncate().font_semibold().child(deploy.repo))
-      .child(this.environmentChip(theme, deploy))
       .child(div().flex_1())
       .child(this.runControl(theme, deploy, mark, fixable))
       .child(div()
@@ -111,24 +110,6 @@ export class DeployRows {
         .text_color(theme.dim)
         .text_right()
         .child(age(deploy.mergedAt, now)));
-  }
-
-  /**
-   * The environment's name. Production is filled, and the others are ringed
-   * @param {Theme} theme
-   * @param {Deploy} deploy
-   * @private
-   */
-  environmentChip(theme, deploy) {
-    const final = isFinal(this.settings, deploy.environment);
-    return div()
-      .flex_none()
-      .px(Space.XS + 1)
-      .rounded(Radius.CHIP)
-      .text_size(Text.CAPTION)
-      .when(final, (element) => element.bg(theme.selected).text_color(theme.foreground).font_semibold())
-      .when(!final, (element) => element.border_1().border_color(theme.border).text_color(theme.muted))
-      .child(deploy.environment);
   }
 
   /**
@@ -163,7 +144,7 @@ export class DeployRows {
           this.close();
         }))
       .child(mark.icon)
-      .child(mark.words);
+      .when(mark.words !== "", (element) => element.child(mark.words));
   }
 
   /**
