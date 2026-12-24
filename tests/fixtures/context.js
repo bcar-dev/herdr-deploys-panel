@@ -43,7 +43,7 @@ export function fakeContext() {
       every(ms, run) { context.repeats.push({ ms, run }); },
     },
     focus_handle() {
-      return { focused: 0, focus() { this.focused += 1; } };
+      return { focused: 0, focus() { this.focused += 1; }, is_focused() { return this.focused > 0; } };
     },
     /**
      * Moves the clock on and runs the timers it reached, the earliest first

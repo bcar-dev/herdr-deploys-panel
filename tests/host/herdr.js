@@ -14,6 +14,7 @@ function defaults() {
     checking: () => true,
     nextCommand: async () => /** @type {string | null} */ (null),
     knownAgents: async () => /** @type {{ key: string, installed: boolean, run: string[] }[]} */ ([]),
+    focused: () => /** @type {{ pane: string | null, terminal: string | null } | null} */ (null),
     panes: () => /** @type {{ cwd?: string }[]} */ ([]),
     spaces: () => /** @type {{ folder?: string, machine?: string }[]} */ ([]),
     readTextFile: async (/** @type {string} */ _path) => /** @type {string | null} */ (null),
@@ -99,6 +100,7 @@ export const theme = () => stub.theme();
 export const checking = () => stub.checking();
 export const nextCommand = () => stub.nextCommand();
 export const knownAgents = () => stub.knownAgents();
+export const focused = () => stub.focused();
 export const panes = () => stub.panes();
 export const spaces = () => stub.spaces();
 export const readTextFile = (/** @type {string} */ path) => stub.readTextFile(path);

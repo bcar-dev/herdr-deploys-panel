@@ -138,7 +138,8 @@ pipeline run" dimmed; "Copy live logs link".
 - **Tooltips** show once the pointer rests 1 s on a control, 0.75 s on the rocket. While one shows, and for 0.5 s after,
   the next control's shows at once. A press hides it until the pointer leaves the control.
 - **Presses on the rocket** never drag the window, though the block around it does. A press in the panel gives it the
-  keyboard.
+  keyboard, and so does the pointer once it has rested on the panel for 150 ms. The keyboard goes back to the terminal,
+  with `pane.focus`, when the pointer leaves, unless the display options are open.
 - Nothing moves but the rocket's flame and halo while a deploy is under way, and the reload button's halo.
 
 ## Built from
@@ -223,8 +224,8 @@ gitlab.com or the GitLab host the props name, and the clones' remotes.
 - The browser: `open <url>` on macOS, `xdg-open <url>` on Linux (`window().platform`).
 
 **From Herdr:** `exec`, `checking`, `layout`, `props`, `settings`, `theme`, `window`, `shared`, `setShared`, `run`,
-`notify`, `nextCommand`, `openOverlay`, `closeOverlay`, `knownAgents`, `panes`, `spaces`, `home`, `appHome` and
-`readTextFile` from `herdr`; `View`, `div` and `svg` from `gpui-kit`; `h_flex`, `v_flex` and `Popup` from
+`notify`, `nextCommand`, `openOverlay`, `closeOverlay`, `knownAgents`, `focused`, `panes`, `spaces`, `home`, `appHome`
+and `readTextFile` from `herdr`; `View`, `div` and `svg` from `gpui-kit`; `h_flex`, `v_flex` and `Popup` from
 `gpui-base`; `context.spawn`, `context.timer.every`, `context.timer.after`, `context.notify`, `context.focus_handle`,
 `context.stop_propagation` and `context.write_to_clipboard`. The commands: `layout.resize` for the rocket's block;
 `layout.select {stack: "panel-body", child: "deploys"}` then `layout.show {id: "panel"}` to show the panel,

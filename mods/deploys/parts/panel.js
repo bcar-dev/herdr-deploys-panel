@@ -5,6 +5,7 @@ import * as store from "../store.js";
 import { Header } from "./header.js";
 import { Hints } from "./hints.js";
 import { ElementId } from "./ids.js";
+import { Keyboard } from "./keyboard.js";
 import { DeployList } from "./list.js";
 import { WindowOptions } from "./options.js";
 import { Reloading } from "./reload.js";
@@ -51,6 +52,7 @@ export class DeployPanel {
     this.reloading = new Reloading();
     this.options = new WindowOptions(this.hints, () => readSettings(this.settingsOf()).windowMinutes,
       (later) => this.reloadNow(later));
+    this.keyboard = new Keyboard(this.focus, () => this.options.open);
     this.header = new Header(this.hints, this.reloading, (later) => this.reloadNow(later), this.options);
   }
 
@@ -92,7 +94,8 @@ export class DeployPanel {
       .overflow_hidden()
       .when(Boolean(this.focus), (element) => element
         .track_focus(this.focus)
-        .on_mouse_down(LEFT, () => this.focus.focus()))
+        .on_mouse_down(LEFT, () => this.focus.focus())
+        .on_hover((hovered, later) => this.keyboard.hover(hovered, later)))
       .on_key_down((/** @type {any} */ event, /** @type {Context} */ context) => this.keyDown(event, context))
       .size_full()
       .border_1()
